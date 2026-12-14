@@ -1,0 +1,73 @@
+Build Uploader for Steam: Third-Party Notices
+=============================================
+
+This package contains no third-party code, libraries or executables. Everything in it was
+written for it. It works with the third-party software below, which is NOT included in the
+package. The tool fetches some of it only when you press a button for it, and always from that
+software's own official source.
+
+Build Uploader for Steam is an independent tool. It is not made, endorsed or sponsored by Valve
+Corporation, nor affiliated with it. Steam, Steamworks and SteamCMD are trademarks and/or
+registered trademarks of Valve Corporation in the U.S. and/or other countries.
+
+
+1. SteamCMD (required for uploading)
+------------------------------------
+What:     Valve's command-line Steam client. Uploading a build to Steam runs it.
+Owner:    Valve Corporation. Not open source; it is used under Valve's own terms.
+Included: No. When you press "Install SteamCMD" (Settings tab) or "Download SteamCMD" (setup),
+          the tool downloads it from Valve:
+            Windows: https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip
+            macOS:   https://steamcdn-a.akamaihd.net/client/installer/steamcmd_osx.tar.gz
+          It goes into the package's SteamCMD~ folder (which Unity does not import), or, if
+          you turn on sharing, into a folder shared by your projects.
+          You can also download SteamCMD yourself from Valve.
+Notes:    Your Steam password and Steam Guard code are typed only into SteamCMD's own window.
+          The tool never asks for, sees or stores them. SteamCMD keeps its own login on your
+          computer. Uploading needs a Steamworks partner account with access to the app.
+More:     https://partner.steamgames.com/doc/sdk/uploading
+
+
+2. Steamworks.NET (optional, for your game)
+-------------------------------------------
+What:     A C# wrapper for the Steamworks API, used by most Unity games on Steam.
+Owner:    Riley Labrecque. https://github.com/rlabrecque/Steamworks.NET
+License:  MIT License. Copyright (c) 2013-2022 Riley Labrecque.
+Included: No. Building and uploading work without it. The Settings tab only checks whether
+          your game has it. "Get Steamworks.NET" opens its install guide
+          (https://steamworks.github.io/installation/) and copies its Package Manager git URL;
+          you add the package yourself.
+Notes:    Steamworks.NET wraps Valve's Steamworks SDK, which comes under Valve's Steamworks SDK
+          Access Agreement: https://partner.steamgames.com/documentation/sdk_access_agreement
+
+
+3. SteamManager.cs (optional, for your game)
+--------------------------------------------
+What:     A small script that starts and stops Steam with your game, by the author of
+          Steamworks.NET. Steamworks.NET's guide recommends it.
+Owner:    Riley Labrecque. https://github.com/rlabrecque/Steamworks.NET-SteamManager
+License:  Public domain ("This file is released into the public domain."; where that is not
+          recognized, a perpetual, irrevocable license to copy and modify it).
+Included: No. When you press "Add SteamManager", the tool downloads it from
+          https://raw.githubusercontent.com/rlabrecque/Steamworks.NET-SteamManager/master/SteamManager.cs
+          into Assets/Scripts/Steamworks.NET/SteamManager.cs in your project.
+
+
+MIT License (Steamworks.NET)
+----------------------------
+Copyright (c) 2013-2022 Riley Labrecque
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+and associated documentation files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

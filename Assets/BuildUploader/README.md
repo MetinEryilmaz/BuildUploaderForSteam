@@ -1,0 +1,221 @@
+# Build Uploader for Steam
+
+Build your Unity game in one or more configurations and upload a build to Steam, from one editor window.
+
+*An independent tool, not made or endorsed by Valve. See **Trademarks** at the end.*
+Open it with **Tools > Build Uploader for Steam**. On Unity 6.3 and newer it also has a main toolbar button: right-click the toolbar and tick **Build Uploader for Steam** to show it. The first time, a short setup walks through connecting to Steam and makes the config.
+
+Two big buttons sit on top of every tab: **Build** builds every profile that is on, and **Upload to Steam** opens the newest build on the Upload tab. The **▾** beside **Build** ticks which profiles it builds, or builds one on its own; the **▾** beside **Upload to Steam** picks another of the latest builds (a new batch goes back to the newest). Next to them, one line says what to do next, with a button that goes there. Cards with detail most builds never need start folded; click a card's title to open it.
+
+- **Build**: a batch builds every profile that is on (a development build, a demo, the release…), each into its own dated folder.
+- **Builds**: every finished build in the output folder, with its version, build type, platform, size and Steam app. **Delete, keep report** deletes a build but keeps its size report, which waits under **Kept reports** at the bottom (folded away) and stays in the **Reports** pickers. **Steamworks builds** opens the app's Builds page on Steamworks, where uploads are set live.
+- **Upload**: everything an upload will send and do, laid out before you press Upload: every platform of a version goes up together as one Steam build. SteamCMD then runs in its own window.
+- **Reports**: **One build**, picked at the top: its upload size, key numbers and what it is made of (game content, code, engine… and textures, models, audio…) as coloured bars, then its largest files and source assets. **Compare two**: two builds picked side by side, then **Compare**: the two facing each other with the verdict, where each is heavier, their specs as paired bars, a breakdown by group and asset type, and every change, filtered to what grew, shrank, was added or removed, and saved as text.
+- **Actions**: call your own methods before and after the batch and around each build, picked like a UI Button's On Click.
+- **Settings**: SteamCMD, your Steam account, the Steam apps and their depots, the build types, what never ships, and whether the game's own Steamworks setup is ready. Once an app's App ID is in, buttons open its **Depots**, **Launch options**, **Builds** and app page on Steamworks; **All apps** opens the list of your apps.
+
+Scripts, CI jobs and AI agents can do all of it through `BuildUploader.Api` (see `AGENTS.md`).
+
+## Requirements
+
+- Building: any platform Unity builds for.
+- Uploading: the Windows or macOS editor. SteamCMD runs in a console window on Windows and in Terminal on macOS (see **macOS** below).
+- A Steamworks app you can upload to, and a Steam account with the *Edit App Metadata* and *Publish App Changes* permissions on it.
+- **SteamCMD**, Valve's command-line Steam client, for uploading. It is not in the package: the tool downloads it from Valve when you press **Install SteamCMD** (Settings tab) or **Download SteamCMD** (setup). See `Third-Party Notices.txt`.
+- Optional, for your game's own Steam features: **Steamworks.NET** (MIT license), which you add through Package Manager. The tool only checks for it.
+- Made and tested on Unity 6. Written to compile on Unity 2021.3 and newer; Unity 6 Build Profiles are used when present.
+
+## Updating from 1.1 (Steam Build Uploader)
+
+Version 1.2 renamed the tool and its folder. Before importing it:
+
+1. In Unity's Project window, delete the `Editor` folder inside `Assets/SteamBuildUploader`.
+2. Rename `Assets/SteamBuildUploader` to `BuildUploader`.
+3. Import the new package.
+
+Your config, settings, builds and Steam login stay. Importing without these steps leaves two copies of some files, and Unity reports errors.
+
+## First upload, step by step
+
+1. **Setup**: it opens by itself the first time the package is in a project with no config, and takes about five minutes. Open it again with **Tools > Build Uploader for Steam Setup…**, or **New…** in the main window's header to make another config.
+   1. **Welcome**: what the tool does; **See everything it does** lists it all.
+   2. **Connect to Steam**: what the tool depends on. **SteamCMD**, Valve's uploader, is needed to upload: **Download SteamCMD** gets it (about 3 MB) into the tool's own `SteamCMD~` folder. Once it is there, **Log in to Steam** appears inside it: type the account name, press **Log in…**, and type the password and Steam Guard code in SteamCMD's own window, which is Valve's software. SteamCMD keeps the login; later uploads do not ask. **Steamworks in your game** is the game's own dependency, not the tool's: it says whether the game has Steamworks, and **Get Steamworks.NET…** opens its install guide.
+   3. **Where builds go**, and whether Unity can build: the platform's Build Support module, and scenes in the Scene List.
+   4. **Your game on Steam**: name, App ID and Windows depot (App ID + 1 is filled in); **+ macOS depot**, **+ Linux depot** and **+ Another app** (a demo, a playtest) add more. Each gets a profile that builds it.
+   5. **Done**: what is left to do once on the Steamworks site, each with a link: the launch option, the depots in the store package, publishing, and setting the first build live.
+
+   The config is saved as `Assets/SteamBuildConfig.asset`. Commit it: it holds nothing personal.
+2. **Build** on top builds every profile that is on.
+3. **Upload to Steam** on top opens the newest build. Read the Upload tab, add a description, press **Upload**.
+4. When SteamCMD finishes, a popup says how it went, with a button to the app's **Builds** page on Steamworks. Set the build live there on the default branch, or give the app a *Set live branch* (a beta branch) to have that done for you.
+
+Anything the setup left open is on **Settings > Steam setup on this machine**, and the line next to the big buttons points to it.
+
+**Joining a project that is already set up** (cloned from a teammate's repository, say): the config came with the project, so the setup asks only for this computer's part, **Connect to Steam**: SteamCMD, and your own Steam login. It opens by itself the first time the project is opened on a computer without them, and **Tools > Build Uploader for Steam Setup…** opens it again. Logins never travel with the project: everyone uploads with their own Steam account, which needs upload permission on the app in Steamworks.
+
+Your account name is kept per user, in `UserSettings/SteamBuildUploader.asset`, which Unity's standard .gitignore leaves out, and remembered for your other projects on the same machine. Your password never passes through Unity.
+
+**Several projects on one machine:** each project keeps its own SteamCMD, and so logs in once of its own. To log in once for all of them, press **Share with my other projects…** on the Settings tab: SteamCMD and its saved login move to a folder outside every project (`%LOCALAPPDATA%\BuildUploader\SteamCMD` on Windows, `~/Library/Application Support/BuildUploader/SteamCMD` on macOS), and every project on the machine uses it. **Stop sharing** gives each project its own again.
+
+## Where files go
+
+```
+Assets/BuildUploader/SteamCMD~/        SteamCMD and the login it keeps (made by Install SteamCMD)
+<your output folder>/
+    MyGame_v1.2.3 MAIN/                     a build
+    SteamUploaderTemp/                      only while an upload runs
+        content/<depot id>/                 each depot's files, minus the folders that never ship
+        scripts/                            the app and depot scripts for SteamCMD
+        output/                             SteamPipe's logs
+```
+
+- **SteamCMD~**: Unity skips folders whose names end in `~`, so none of SteamCMD's files are imported or built into your game, and they are not exported with the package. A `.gitignore` inside keeps them, and the saved login, out of git. If the package sits somewhere read-only (installed from a registry or git URL), SteamCMD goes in `UserSettings/SteamBuildUploader/SteamCMD` instead. Already have SteamCMD, such as the Steamworks SDK's `tools/ContentBuilder`? **Use your own SteamCMD…** on the Settings tab.
+- **SteamUploaderTemp**: made next to the build when an upload starts and deleted for good (not to the recycle bin) when SteamCMD is done. Files are hard-linked from the build rather than copied, so staging is instant and takes no extra disk space; deleting the links leaves the build untouched. The SteamPipe logs are kept in the build's `SteamBuildUploader DONT UPLOAD/upload logs` folder.
+
+## macOS
+
+- **Install SteamCMD** downloads Valve's macOS SteamCMD (`steamcmd_osx.tar.gz`). The login and every upload run `steamcmd.sh` in a Terminal window; type the password and Steam Guard code there, as on Windows.
+- SteamCMD for macOS keeps its login and logs in `~/Library/Application Support/Steam`, not in `SteamCMD~`.
+- macOS may ask whether Terminal can use the folder your builds are in (Desktop, Documents). Allow it, or SteamCMD cannot read the build.
+- If Terminal says `Bad CPU type in executable`, install Rosetta: `softwareupdate --install-rosetta`.
+- If macOS says `steamcmd` cannot be opened because its developer cannot be verified, press **Open Anyway** in System Settings > Privacy & Security, then log in again.
+- To use the Steamworks SDK's SteamCMD, pick its `tools/ContentBuilder` folder in **Use your own SteamCMD…**; the tool uses the `builder_osx` folder inside.
+
+## Steamworks in the game
+
+Building and uploading need no Steamworks SDK. A game that uses Steam (achievements, the overlay, multiplayer, or making sure players start it through Steam) does. The **Steamworks in the game** card on the Settings tab checks the project for [Steamworks.NET](https://github.com/rlabrecque/Steamworks.NET) and offers a fix for each problem:
+
+| Check | Fix |
+| --- | --- |
+| Steamworks.NET is in the project | **Get Steamworks.NET** opens its install guide and copies its git URL: in Package Manager, press **+ › Install package from git URL**, paste and press **Install** |
+| `steam_appid.txt` in the project root holds your App ID (Steam reads it in play mode) | **Write** it. Restart Unity before testing: Steam keeps the App ID it started with |
+| Something starts Steam: SteamManager in a scene of the build, or a script of your own that calls `SteamAPI.Init` | **Add SteamManager** downloads it into `Assets/Scripts/Steamworks.NET/`; **Add to** puts it in the build's first scene |
+| `SteamAPI.RestartAppIfNecessary` gets your App ID, not `AppId_t.Invalid` | **Set to** your App ID, in the calls that pass a number; a call that passes a variable is left to you |
+
+Each fix asks first. The App ID is the config's first Steam app. Facepunch.Steamworks is recognised, but these checks are for Steamworks.NET. Scripts and agents: `Api.SteamworksStatus()` and `Api.FixSteamworks("...")`.
+
+## Steam apps and depots
+
+On Steam, the game, its demo and a playtest are separate apps, each with its own App ID. An app holds one depot per platform: Windows, macOS, Linux (or one depot for any platform). Add them on the Settings tab under **Steam apps**, with the depot IDs from Steamworks (**SteamPipe > Depots**).
+
+- A profile picks an app; the depot follows from the platform it builds. A profile whose app has no depot for its platform says so.
+- An upload sends the picked build together with the same app's newest builds of the same version and build type for its other depots, as one Steam build. The **Depots in this upload** card on the Upload tab lists them; untick one to leave it out.
+- The demo is its own app, so it gets its own Steam build. When a batch with **Upload the builds when done** built both, they go up in one SteamCMD run.
+- Build the macOS version on a Mac. Made on Windows, the app loses its executable flag and cannot be code-signed, and Apple silicon Macs refuse unsigned apps; Unity also builds IL2CPP for macOS only on a Mac with Xcode. A macOS profile in a Windows or Linux editor shows a **build on a Mac** badge, and **Build** asks first.
+- macOS and Linux builds uploaded from Windows lose their executable permission, and players may not be able to start them. Valve's advice is to upload those depots with SteamCMD on a Mac or Linux machine. The Upload tab warns about this; set such a build live on a beta branch and check it first.
+
+A config made before 1.2 is updated when it is opened: each app gets one depot for the platform its profiles build, apps entered twice with the same App ID become one app with two depots, and each profile gets a build type.
+
+## Build types
+
+The game often needs to know what it is: the release, the demo, a playtest. Each profile has a **build type**. They come from a list on the Settings tab (Release, Demo, Playtest, Dev to begin with) or from an enum the game already has.
+
+- **Make BuildInfo.cs** writes `Assets/BuildUploader Generated/BuildInfo.cs` with `enum BuildType` and `class BuildInfo`. Each build stamps its values into a small data file, so builds of different types need no recompile:
+
+  ```csharp
+  if (BuildInfo.BuildType == BuildType.Demo) ShowWishlistButton();
+  SteamAPI.RestartAppIfNecessary(new AppId_t(BuildInfo.AppId));
+  ```
+
+  `BuildInfo` also has `Version`, `Platform`, `DepotId`, `Profile`, `IsDevelopment`, `BuiltAt` and `IsBuild`. If the game already has a type named `BuildType` or `BuildInfo`, the card says so: give the generated ones a namespace.
+- **Play mode acts as** on the Build tab picks what the editor plays as: `BuildInfo` says it, and `steam_appid.txt` in the project root gets that build type's App ID. Restart Unity before testing Steam: it keeps the App ID it started with.
+- **Define `BUILD_<TYPE>`** also gives each build a scripting define, such as `BUILD_DEMO`, for code that must not ship in other builds.
+- **Your own config**: pick **An enum in my project** to use the game's own enum (such as an `appBuildType` in an `AppConfig` script). Under **Each build also sets**, link a build value (build type, App ID, depot, version, platform, profile name, development) to a field initialiser in a script or a property on an asset. Each build writes it and the batch puts it back. Scripts recompile; assets do not. Build actions get the build type and App ID in their `BuildActionContext` too.
+
+## Profiles
+
+Each profile is one build of a batch:
+
+- **Label** and **Suffix**: the names it is listed under; the suffix goes in the folder name.
+- **Build Type**: what the build is; the game reads it from `BuildInfo.BuildType` or your own config.
+- **Steam App**: which app it uploads to. The line under it shows the depot its platform goes to.
+- **Build Profile** (Unity 6) or **Target** and **Options**: what Unity builds.
+- **Source overrides**: rewrite a field's initialiser in a C# script for this build only, such as `IsDemo = true`.
+- **Asset overrides**: set a serialized property on an asset for this build only.
+- **Before this build / After this build**: actions for this profile only.
+
+Overrides are put back when the batch ends, even if it fails or the editor reloads scripts in between.
+
+Folder names come from a template with tokens: `{product}`, `{version}`, `{label}`, `{suffix}`, `{buildtype}`, `{platform}`, `{app}` (App ID), `{appname}`, `{date}`, `{time}`.
+
+## Build actions
+
+Like a UI Button's On Click list:
+
+1. Press **Add** on the list.
+2. Drop a **C# script** to call one of its *public static* methods, or an **asset** (ScriptableObject, prefab, a component on a prefab) to call one of its *public* methods.
+3. Pick the method; fill in its parameters.
+
+Parameters can be `string`, `bool`, `int`, `long`, `float`, `double`, enums, `Vector2`, `Vector3`, `Color`, any `UnityEngine.Object`, and `BuildActionContext`, which is filled in for you:
+
+```csharp
+using BuildUploader;
+
+public static class MyBuildSteps
+{
+    // Return false (or throw) to stop the batch.
+    public static bool StampBuildInfo(BuildActionContext context, string channel)
+    {
+        System.IO.File.WriteAllText(
+            System.IO.Path.Combine(context.BuildFolder, "channel.txt"),
+            $"{channel} {context.Version}");
+        return true;
+    }
+}
+```
+
+Order in a batch: Before batch → for each profile: Before each build → the profile's Before → **build** → the profile's After → After each build → After batch.
+**Run** next to an action calls it now with sample values, to try it.
+
+## What ships
+
+- Folders whose names contain a *skip marker* (by default `DONT UPLOAD`, `DO NOT SEND`, `DoNotShip`, `DontShipItWithYourGame`, `BackUpThisFolder_ButDontShip`) are not copied and not uploaded. Unity's Burst and IL2CPP debug folders match these.
+- *Depot file exclusions* (by default `*.pdb` and `steam_appid.txt`) are left out by Steam.
+- Each build gets a `SteamBuildUploader DONT UPLOAD` folder with its manifest and size report. It is never uploaded.
+
+`steam_appid.txt` is written next to the executable so the game starts outside Steam while you test. Leave it out of uploads: shipped, it stops `SteamAPI.RestartAppIfNecessary` from relaunching the game through Steam.
+
+## Command line and CI
+
+```csharp
+// Called with: Unity -batchmode -projectPath <project> -executeMethod MyCi.Build
+public static class MyCi
+{
+    public static void Build()
+    {
+        UnityEngine.Debug.Log(BuildUploader.Api.Build("Release"));
+        UnityEditor.EditorApplication.update += WaitForBatch;
+    }
+
+    private static void WaitForBatch()
+    {
+        if (BuildUploader.SteamBuildRunner.IsRunning) return;
+        UnityEditor.EditorApplication.update -= WaitForBatch;
+        bool ok = BuildUploader.SteamBuildRunner.LastResult?.Succeeded == true;
+        UnityEditor.EditorApplication.Exit(ok ? 0 : 1);
+    }
+}
+```
+
+Do not pass `-quit`: the batch runs across editor updates.
+
+## Files
+
+| Folder | What is in it |
+| --- | --- |
+| `Editor/Window` | The window and its tabs |
+| `Editor/Build` | The batch runner, overrides, build actions, size reports |
+| `Editor/Upload` | SteamCMD install and login, staging, the app and depot scripts, the upload watcher |
+| `Editor/Steamworks` | The checks of the game's Steamworks.NET setup, and their fixes |
+| `Editor/Config` | The config asset, per-user settings, build action data |
+| `Editor/UI` | The window's style sheet, element builders and icons |
+| `Editor/Api.cs` | The API for scripts and agents |
+| `Third-Party Notices.txt` | The third-party software the tool works with (none of it is in the package), and its licenses |
+
+Everything is editor-only: nothing is added to your game's builds, unless you turn on **Make BuildInfo.cs**, which puts its script and a small data file in `Assets/BuildUploader Generated`.
+
+## Trademarks
+
+Build Uploader for Steam is an independent tool. It is not made, endorsed or sponsored by Valve Corporation, nor affiliated with it. Steam, Steamworks and SteamCMD are trademarks and/or registered trademarks of Valve Corporation in the U.S. and/or other countries.
+
+The tool uses no Valve logos. It runs Valve's SteamCMD, which it downloads from Valve when you ask, and works with the Steamworks.NET library, which is not made by Valve.

@@ -1,0 +1,2636 @@
+/* Build Uploader for Steam window style. WindowStyle finds this file by name, so the package folder can move. Dark on purpose: the window draws its own background. */
+
+:root {
+    --sbu-bg: #232326;
+    --sbu-panel: #2a2a2e;
+    --sbu-card: #313136;
+    --sbu-card-hover: #37373d;
+    --sbu-card-selected: #2f3a4f;
+    --sbu-border: #3d3d44;
+    --sbu-border-strong: #4a4a53;
+    --sbu-text: #ececf1;
+    --sbu-text-muted: #9c9ca8;
+    --sbu-text-faint: #6e6e7a;
+    --sbu-accent: #6c9cff;
+    --sbu-accent-soft: rgba(108, 156, 255, 0.16);
+    --sbu-warning: #f0b45a;
+    --sbu-warning-soft: rgba(240, 180, 90, 0.14);
+    --sbu-error: #f26d63;
+    --sbu-error-soft: rgba(242, 109, 99, 0.14);
+    --sbu-success: #6fcf88;
+    --sbu-success-soft: rgba(111, 207, 136, 0.14);
+    --sbu-radius: 8px;
+    --sbu-radius-small: 5px;
+}
+
+.sbu-root {
+    flex-grow: 1;
+    background-color: var(--sbu-bg);
+    color: var(--sbu-text);
+}
+
+/* ---------- header ---------- */
+
+.sbu-header {
+    flex-direction: row;
+    align-items: center;
+    padding: 14px 16px 10px 16px;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--sbu-border);
+    background-color: var(--sbu-panel);
+}
+
+.sbu-header__brand {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 230px;
+    margin-right: 12px;
+}
+
+.sbu-header__titles {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+
+/* The coloured logo badge; each use sets its size. */
+.sbu-logo {
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.sbu-header__logo {
+    width: 30px;
+    height: 30px;
+    margin-right: 11px;
+}
+
+.sbu-title {
+    font-size: 17px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sbu-subtitle {
+    font-size: 11px;
+    color: var(--sbu-text-muted);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Shrinks before the title does: the config field narrows, then the buttons wrap under it. */
+.sbu-header__actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+/* ---------- buttons ---------- */
+
+.sbu-button {
+    height: 26px;
+    padding: 0 12px;
+    margin-left: 6px;
+    border-radius: var(--sbu-radius-small);
+    border-width: 1px;
+    border-color: var(--sbu-border-strong);
+    background-color: var(--sbu-card);
+    color: var(--sbu-text);
+    font-size: 11px;
+    transition: background-color 0.1s, border-color 0.1s;
+}
+
+.sbu-button:hover {
+    background-color: var(--sbu-card-hover);
+    border-color: var(--sbu-accent);
+}
+
+.sbu-button--primary {
+    background-color: var(--sbu-accent);
+    border-color: var(--sbu-accent);
+    color: #0f1626;
+    -unity-font-style: bold;
+}
+
+.sbu-button--primary:hover {
+    background-color: #83acff;
+    border-color: #83acff;
+}
+
+.sbu-button--ghost {
+    background-color: transparent;
+    border-color: transparent;
+    color: var(--sbu-text-muted);
+    padding: 0 8px;
+}
+
+.sbu-button--ghost:hover {
+    background-color: var(--sbu-card-hover);
+    border-color: transparent;
+    color: var(--sbu-text);
+}
+
+/* ---------- tabs ---------- */
+
+.sbu-tabs {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    padding: 10px 16px 0 16px;
+    background-color: var(--sbu-panel);
+    border-bottom-width: 1px;
+    border-bottom-color: var(--sbu-border);
+}
+
+/* Tabs inside a card: tighter. */
+.sbu-tabs--compact {
+    padding: 4px 6px 0 6px;
+}
+
+.sbu-tabs--compact .sbu-tab {
+    padding: 4px 8px 6px 8px;
+    margin-right: 2px;
+}
+
+.sbu-tabs--compact .sbu-tab__label {
+    font-size: 11px;
+}
+
+.sbu-tabs--compact .sbu-badge {
+    padding: 1px 5px;
+    margin-left: 4px;
+}
+
+.sbu-tab {
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 12px 8px 12px;
+    margin-right: 4px;
+    border-radius: 0;
+    border-width: 0;
+    border-bottom-width: 2px;
+    border-bottom-color: transparent;
+    background-color: transparent;
+    color: var(--sbu-text-muted);
+    font-size: 12px;
+    transition: color 0.1s, border-bottom-color 0.1s;
+}
+
+.sbu-tab:hover {
+    background-color: transparent;
+}
+
+.sbu-tab:hover .sbu-tab__label {
+    color: var(--sbu-text);
+}
+
+.sbu-tab__label {
+    font-size: 12px;
+    color: var(--sbu-text-muted);
+    margin: 0;
+    padding: 0;
+}
+
+.sbu-tab .sbu-badge {
+    margin: 0 0 0 6px;
+}
+
+.sbu-tab--active {
+    border-bottom-color: var(--sbu-accent);
+}
+
+.sbu-tab--active .sbu-tab__label {
+    color: var(--sbu-text);
+    -unity-font-style: bold;
+}
+
+/* A two-way switch at the top of a page: the Reports tab's one build or two compared. */
+.sbu-segments {
+    flex-direction: row;
+    align-self: flex-start;
+    margin: 0 0 10px 0;
+    padding: 2px;
+    border-width: 1px;
+    border-color: var(--sbu-border);
+    border-radius: var(--sbu-radius-small);
+    background-color: var(--sbu-panel);
+}
+
+.sbu-segment {
+    margin: 0;
+    padding: 4px 14px;
+    border-width: 0;
+    border-radius: var(--sbu-radius-small);
+    background-color: transparent;
+    color: var(--sbu-text-muted);
+    font-size: 12px;
+}
+
+.sbu-segment:hover {
+    color: var(--sbu-text);
+    background-color: var(--sbu-card);
+}
+
+.sbu-segment--active,
+.sbu-segment--active:hover {
+    color: var(--sbu-text);
+    background-color: var(--sbu-accent-soft);
+    -unity-font-style: bold;
+}
+
+.sbu-content {
+    flex-grow: 1;
+    padding: 14px 16px;
+}
+
+/* ---------- cards ---------- */
+
+.sbu-card {
+    background-color: var(--sbu-card);
+    border-radius: var(--sbu-radius);
+    border-width: 1px;
+    border-color: var(--sbu-border);
+    padding: 12px 14px;
+    margin-bottom: 10px;
+}
+
+.sbu-card__title {
+    font-size: 13px;
+    -unity-font-style: bold;
+    margin-bottom: 2px;
+}
+
+.sbu-card__meta {
+    font-size: 10px;
+    color: var(--sbu-text-faint);
+    white-space: normal;
+}
+
+.sbu-spacer {
+    flex-grow: 1;
+}
+
+.sbu-field > .unity-base-text-field__input {
+    background-color: var(--sbu-panel);
+    border-color: var(--sbu-border);
+    border-radius: var(--sbu-radius-small);
+    padding: 5px 8px;
+    color: var(--sbu-text);
+}
+
+.sbu-dropdown {
+    margin-right: 8px;
+    min-width: 110px;
+}
+
+.sbu-dropdown > .unity-base-popup-field__input,
+.sbu-dropdown > .unity-enum-field__input {
+    background-color: var(--sbu-card);
+    border-color: var(--sbu-border);
+    border-radius: var(--sbu-radius-small);
+    color: var(--sbu-text);
+}
+
+/* A depot's platform dropdown is as tall as the styled ID field beside it. */
+.sbu-depot .sbu-dropdown > .unity-base-field__input {
+    min-height: 26px;
+}
+
+/* ---------- model cards ---------- */
+
+.sbu-model {
+    flex-direction: row;
+    align-items: center;
+    background-color: var(--sbu-card);
+    border-radius: var(--sbu-radius);
+    border-width: 1px;
+    border-color: var(--sbu-border);
+    padding: 8px 12px;
+    margin-bottom: 6px;
+    transition: border-color 0.1s;
+}
+
+.sbu-model:hover {
+    border-color: var(--sbu-border-strong);
+}
+
+.sbu-model--disabled {
+    opacity: 0.5;
+}
+
+.sbu-model__text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 120px;
+}
+
+.sbu-model__name {
+    font-size: 12px;
+    -unity-font-style: bold;
+}
+
+.sbu-model__meta {
+    font-size: 10px;
+    color: var(--sbu-text-faint);
+    margin-top: 1px;
+    white-space: normal;
+}
+
+.sbu-model__badges {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 4px;
+}
+
+.sbu-model__controls {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    flex-shrink: 1;
+}
+
+/* ---------- badges ---------- */
+
+.sbu-badge {
+    padding: 2px 7px;
+    margin: 2px 4px 0 0;
+    border-radius: 10px;
+    font-size: 10px;
+    -unity-font-style: bold;
+}
+
+.sbu-badge--warning {
+    background-color: var(--sbu-warning-soft);
+    color: var(--sbu-warning);
+}
+
+.sbu-badge--error {
+    background-color: var(--sbu-error-soft);
+    color: var(--sbu-error);
+}
+
+.sbu-badge--info {
+    background-color: var(--sbu-accent-soft);
+    color: var(--sbu-accent);
+}
+
+.sbu-badge--success {
+    background-color: var(--sbu-success-soft);
+    color: var(--sbu-success);
+}
+
+.sbu-badge--muted {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: var(--sbu-text-muted);
+}
+
+/* ---------- callouts ---------- */
+
+.sbu-callout {
+    border-radius: var(--sbu-radius);
+    border-width: 1px;
+    border-left-width: 3px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+}
+
+.sbu-callout__title {
+    font-size: 11px;
+    -unity-font-style: bold;
+    margin-bottom: 4px;
+}
+
+.sbu-callout__line {
+    font-size: 11px;
+    white-space: normal;
+    margin-top: 2px;
+}
+
+.sbu-callout--warning {
+    background-color: var(--sbu-warning-soft);
+    border-color: rgba(240, 180, 90, 0.35);
+}
+
+.sbu-callout--warning .sbu-callout__title {
+    color: var(--sbu-warning);
+}
+
+.sbu-callout--error {
+    background-color: var(--sbu-error-soft);
+    border-color: rgba(242, 109, 99, 0.35);
+}
+
+.sbu-callout--error .sbu-callout__title {
+    color: var(--sbu-error);
+}
+
+.sbu-callout--info {
+    background-color: var(--sbu-accent-soft);
+    border-color: rgba(108, 156, 255, 0.3);
+}
+
+.sbu-callout--info .sbu-callout__title {
+    color: var(--sbu-accent);
+}
+
+.sbu-callout--success {
+    background-color: var(--sbu-success-soft);
+    border-color: rgba(111, 207, 136, 0.3);
+}
+
+.sbu-callout--success .sbu-callout__title {
+    color: var(--sbu-success);
+}
+
+/* ---------- inspector embedding ---------- */
+
+.sbu-inspector .unity-base-field__label {
+    color: var(--sbu-text-muted);
+    font-size: 11px;
+    width: 150px;
+    min-width: 150px;
+    flex-shrink: 0;
+    padding-left: 0;
+    margin-left: 0;
+    margin-right: 6px;
+}
+
+.sbu-inspector .unity-base-field {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+/* ---------- card parts ---------- */
+
+/* A card's top line: title and meta on the left, chips and actions on the right. */
+.sbu-card__head {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.sbu-card__head-text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 8px;
+}
+
+.sbu-card__head-text > .sbu-card__meta {
+    white-space: normal;
+}
+
+/* ToolbarSearchField ships with a fixed width; inside a card it spans the card. */
+.sbu-card__search {
+    width: auto;
+    height: 26px;
+    align-self: stretch;
+    flex-shrink: 0;
+    margin: 2px 0 8px 0;
+}
+
+.sbu-card__search .unity-base-text-field__input {
+    border-radius: var(--sbu-radius-small);
+    background-color: var(--sbu-panel);
+    border-color: var(--sbu-border);
+    padding-left: 8px;
+    height: 24px;
+}
+
+.sbu-stats {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.sbu-stat {
+    min-width: 120px;
+    margin: 4px 18px 6px 0;
+}
+
+.sbu-stat__value {
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+}
+
+.sbu-stat__label {
+    font-size: 10px;
+    color: var(--sbu-text-faint);
+    margin-top: 1px;
+}
+
+/* One labelled line inside a card: a caption or a name with a meta line, then values and controls. */
+.sbu-line {
+    flex-direction: row;
+    align-items: center;
+    min-height: 28px;
+    padding: 3px 0;
+}
+
+.sbu-line__label {
+    width: 156px;
+    flex-shrink: 0;
+    font-size: 11px;
+    color: var(--sbu-text-muted);
+}
+
+.sbu-line__text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--sbu-text);
+    white-space: normal;
+}
+
+.sbu-line__stack {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 8px;
+}
+
+.sbu-line__name {
+    font-size: 12px;
+    -unity-font-style: bold;
+}
+
+.sbu-line__meta {
+    font-size: 10px;
+    color: var(--sbu-text-faint);
+    white-space: normal;
+}
+
+.sbu-line__value {
+    min-width: 60px;
+    margin: 0 6px;
+    font-size: 11px;
+    -unity-text-align: middle-right;
+    color: var(--sbu-text);
+}
+
+.sbu-line > .sbu-meter {
+    flex-grow: 0;
+    width: 140px;
+}
+
+.sbu-line > .sbu-badge {
+    margin: 0 4px 0 0;
+}
+
+/* Buttons that wrap onto further rows in a narrow window. */
+.sbu-buttons {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 6px;
+}
+
+.sbu-buttons > .sbu-button {
+    margin: 0 6px 6px 0;
+}
+
+.sbu-buttons > .sbu-field {
+    width: 90px;
+    margin: 0 6px 6px 0;
+}
+
+.sbu-button--small {
+    height: 22px;
+    min-width: 28px;
+    padding: 0 8px;
+    margin-left: 4px;
+}
+
+.sbu-meter {
+    flex-grow: 1;
+    min-width: 60px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: var(--sbu-bg);
+    overflow: hidden;
+}
+
+.sbu-meter__fill {
+    width: 0;
+    height: 100%;
+    border-radius: 3px;
+    background-color: var(--sbu-accent);
+}
+
+.sbu-meter__fill--info {
+    background-color: var(--sbu-accent);
+}
+
+.sbu-meter__fill--success {
+    background-color: var(--sbu-success);
+}
+
+.sbu-meter__fill--warning {
+    background-color: var(--sbu-warning);
+}
+
+.sbu-meter__fill--error {
+    background-color: var(--sbu-error);
+}
+
+.sbu-meter__fill--muted {
+    background-color: var(--sbu-text-faint);
+}
+
+/* The window's last line: what was done last and how it went. */
+.sbu-status {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 6px 16px;
+    border-top-width: 1px;
+    border-top-color: var(--sbu-border);
+    background-color: var(--sbu-panel);
+}
+
+.sbu-status > .sbu-badge {
+    margin: 0 8px 0 0;
+}
+
+.sbu-status__text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--sbu-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---------- window parts ---------- */
+
+/* An object field in the header's action slot, such as the window's config asset. */
+.sbu-header__field {
+    width: 320px;
+    min-width: 160px;
+    flex-shrink: 1;
+    margin: 0 0 0 6px;
+}
+
+.sbu-model__toggle {
+    margin: 0 4px 0 0;
+}
+
+/* Settings opened under a row, indented and tied to it by a rule on the left. */
+.sbu-subpanel {
+    margin: 0 0 8px 22px;
+    padding: 6px 0 4px 12px;
+    border-left-width: 2px;
+    border-left-color: var(--sbu-border-strong);
+}
+
+/* The buttons at the end of a line, kept together. */
+.sbu-line__buttons {
+    flex-direction: row;
+    flex-shrink: 0;
+    align-items: center;
+}
+
+/* The header's New… and Refresh, kept together. */
+.sbu-header__buttons {
+    flex-direction: row;
+    flex-shrink: 0;
+    align-items: center;
+}
+
+/* A labelled text field outside an inspector card lines up with the inspector's fields. */
+.sbu-field.unity-base-field {
+    margin-left: 0;
+}
+
+.sbu-field > .unity-base-field__label {
+    color: var(--sbu-text-muted);
+    font-size: 11px;
+    width: 150px;
+    min-width: 150px;
+    flex-shrink: 0;
+    padding-left: 0;
+    margin-left: 0;
+    margin-right: 6px;
+}
+
+/* A caption followed by an editable field and its buttons. */
+.sbu-line__field {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 0 2px 0 0;
+}
+
+.sbu-code {
+    margin: 4px 0 8px 0;
+}
+
+.sbu-code > .unity-base-text-field__input {
+    background-color: var(--sbu-bg);
+    border-color: var(--sbu-border);
+    border-radius: var(--sbu-radius-small);
+    padding: 6px 8px;
+    font-size: 11px;
+    color: var(--sbu-text);
+}
+
+/* ---------- page layout ---------- */
+
+.sbu-body {
+    flex-grow: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.sbu-page {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+/* Two columns side by side in a wide window, one under the other otherwise. */
+.sbu-columns {
+    flex-direction: column;
+}
+
+.sbu-column {
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.sbu-wide .sbu-columns {
+    flex-direction: row;
+    align-items: flex-start;
+}
+
+.sbu-wide .sbu-column {
+    flex-grow: 1;
+    flex-basis: 0;
+}
+
+.sbu-wide .sbu-column--right {
+    margin-left: 10px;
+}
+
+/* A row of the page's main actions at its top. */
+.sbu-actionbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 8px 10px 2px 10px;
+}
+
+.sbu-actionbar > .sbu-button {
+    margin: 0 6px 6px 0;
+}
+
+.sbu-actionbar > .unity-toggle {
+    margin: 0 10px 6px 4px;
+}
+
+/* ---------- kept reports ---------- */
+
+.sbu-kept .unity-foldout__text,
+.sbu-kept .unity-toggle__text {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+}
+
+.sbu-kept > .unity-foldout__content {
+    margin-left: 0;
+    margin-top: 4px;
+}
+
+.sbu-kept > .unity-foldout__content > .sbu-card__meta {
+    margin-bottom: 8px;
+}
+
+/* ---------- report and compare: pickers ---------- */
+
+.sbu-picker,
+.sbu-pair {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 100%;
+    min-width: 0;
+    margin-bottom: 8px;
+}
+
+.sbu-picker {
+    flex-direction: row;
+    align-items: center;
+}
+
+.sbu-picker__label {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    margin-right: 10px;
+}
+
+.sbu-picker__field {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 0;
+}
+
+.sbu-picker__field > .unity-base-field__input {
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+/* Long entries end in an ellipsis instead of running under the arrow. */
+.sbu-picker__field .unity-base-popup-field__text {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.sbu-pair {
+    flex-direction: row;
+    align-items: flex-end;
+}
+
+.sbu-pair__side {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+}
+
+.sbu-pair__head {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 4px;
+}
+
+.sbu-pair__caption {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: var(--sbu-text-muted);
+}
+
+.sbu-pair__side > .sbu-picker__field {
+    margin: 0;
+}
+
+.sbu-pair__swap {
+    margin: 0 8px 1px 8px;
+}
+
+.sbu-pair__go {
+    margin: 0 0 0 12px;
+    min-width: 96px;
+}
+
+.sbu-narrow .sbu-pair {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.sbu-narrow .sbu-pair__side {
+    flex-basis: auto;
+    margin-bottom: 6px;
+}
+
+.sbu-narrow .sbu-pair__swap,
+.sbu-narrow .sbu-pair__go {
+    margin: 2px 0 6px 0;
+}
+
+/* ---------- report and compare: summary ---------- */
+
+.sbu-hero {
+    padding: 16px 18px;
+}
+
+.sbu-hero__top {
+    flex-direction: row;
+    align-items: flex-start;
+    flex-wrap: wrap;
+}
+
+.sbu-hero__identity {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 200px;
+    margin-right: 16px;
+}
+
+.sbu-hero__name {
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    white-space: normal;
+}
+
+.sbu-hero__tags {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.sbu-hero__tags > .sbu-badge {
+    margin: 0 6px 4px 0;
+}
+
+.sbu-hero__figure {
+    align-items: flex-end;
+}
+
+.sbu-hero__big {
+    font-size: 32px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    -unity-text-align: middle-right;
+}
+
+.sbu-hero__sub {
+    font-size: 11px;
+    color: var(--sbu-text-muted);
+    -unity-text-align: middle-right;
+}
+
+.sbu-narrow .sbu-hero__figure {
+    align-items: flex-start;
+    margin-top: 10px;
+}
+
+.sbu-narrow .sbu-hero__big,
+.sbu-narrow .sbu-hero__sub {
+    -unity-text-align: middle-left;
+}
+
+.sbu-hero__note {
+    margin-top: 10px;
+}
+
+.sbu-tiles {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin: 14px -8px 2px 0;
+}
+
+.sbu-tile {
+    flex-grow: 1;
+    flex-basis: 130px;
+    min-width: 120px;
+    margin: 0 8px 8px 0;
+    padding: 9px 12px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: var(--sbu-border);
+    background-color: var(--sbu-panel);
+}
+
+.sbu-tile__value {
+    font-size: 17px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+}
+
+.sbu-tile__label {
+    font-size: 10px;
+    color: var(--sbu-text-muted);
+    margin-top: 2px;
+}
+
+.sbu-tile__note {
+    font-size: 10px;
+    color: var(--sbu-text-faint);
+    white-space: normal;
+}
+
+.sbu-section {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: var(--sbu-text-muted);
+    margin: 14px 0 6px 0;
+}
+
+/* One bar split into shares. */
+.sbu-stack {
+    flex-direction: row;
+    height: 18px;
+    border-radius: 5px;
+    overflow: hidden;
+    background-color: var(--sbu-bg);
+}
+
+.sbu-stack__segment {
+    flex-basis: 0;
+    height: 100%;
+    border-right-width: 2px;
+    border-color: var(--sbu-card);
+}
+
+.sbu-legend {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.sbu-legend__item {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-basis: 190px;
+    min-width: 170px;
+    margin: 3px 14px 3px 0;
+}
+
+.sbu-swatch {
+    flex-shrink: 0;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    margin-right: 7px;
+}
+
+.sbu-legend__text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.sbu-legend__name {
+    font-size: 11px;
+    color: var(--sbu-text);
+}
+
+.sbu-legend__value {
+    font-size: 10px;
+    color: var(--sbu-text-faint);
+}
+
+.sbu-legend__share {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    margin-left: 8px;
+}
+
+/* A ranked list of bars. */
+.sbu-bar-row {
+    flex-direction: row;
+    align-items: center;
+    min-height: 22px;
+    padding: 2px 0;
+}
+
+.sbu-bar-row__name {
+    flex-grow: 0;
+    flex-shrink: 1;
+    width: 45%;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--sbu-text);
+    white-space: normal;
+    margin-right: 10px;
+}
+
+.sbu-bar {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 40px;
+    height: 10px;
+    border-radius: 3px;
+    background-color: var(--sbu-bg);
+    overflow: hidden;
+}
+
+.sbu-bar__fill {
+    height: 100%;
+    border-radius: 3px;
+}
+
+.sbu-bar-row__value {
+    flex-shrink: 0;
+    width: 86px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    -unity-text-align: middle-right;
+    margin-left: 8px;
+}
+
+.sbu-bar-row__meta {
+    flex-shrink: 0;
+    width: 44px;
+    font-size: 10px;
+    color: var(--sbu-text-faint);
+    -unity-text-align: middle-right;
+}
+
+.sbu-narrow .sbu-bar-row {
+    flex-wrap: wrap;
+}
+
+.sbu-narrow .sbu-bar-row__name {
+    width: 100%;
+    margin: 0 0 2px 0;
+}
+
+/* ---------- compare: versus header ---------- */
+
+.sbu-vs {
+    flex-direction: row;
+    align-items: stretch;
+}
+
+.sbu-vs__side {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border-top-width: 4px;
+    background-color: var(--sbu-panel);
+}
+
+.sbu-vs__side--left {
+    border-top-color: #5b9dff;
+}
+
+.sbu-vs__side--right {
+    border-top-color: #ff8a4c;
+}
+
+.sbu-vs__name {
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    white-space: normal;
+}
+
+.sbu-vs__meta {
+    font-size: 10px;
+    color: var(--sbu-text-faint);
+    white-space: normal;
+    margin: 2px 0 8px 0;
+}
+
+.sbu-vs__big {
+    font-size: 26px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+}
+
+.sbu-vs__sub {
+    font-size: 11px;
+    color: var(--sbu-text-muted);
+    white-space: normal;
+}
+
+.sbu-vs__badge {
+    flex-shrink: 0;
+    align-self: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    margin: 0 10px;
+    border-radius: 21px;
+    border-width: 2px;
+    border-color: var(--sbu-border-strong);
+    background-color: var(--sbu-card);
+}
+
+.sbu-vs__badge-text {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: var(--sbu-text-muted);
+    -unity-text-align: middle-center;
+}
+
+.sbu-narrow .sbu-vs {
+    flex-direction: column;
+}
+
+.sbu-narrow .sbu-vs__side {
+    flex-basis: auto;
+}
+
+.sbu-narrow .sbu-vs__badge {
+    margin: 8px 0;
+}
+
+.sbu-verdict {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 12px;
+    padding: 10px 14px;
+    border-radius: 6px;
+    background-color: var(--sbu-accent-soft);
+}
+
+.sbu-verdict--grew {
+    background-color: var(--sbu-warning-soft);
+}
+
+.sbu-verdict--shrank {
+    background-color: var(--sbu-success-soft);
+}
+
+.sbu-verdict__text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    white-space: normal;
+    margin-right: 8px;
+}
+
+/* ---------- compare: key differences ---------- */
+
+.sbu-diffs {
+    flex-direction: row;
+    margin-top: 4px;
+}
+
+.sbu-diffs__side {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin-right: 16px;
+}
+
+.sbu-diffs__head {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.sbu-diffs__title {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    white-space: normal;
+}
+
+.sbu-diff {
+    flex-direction: row;
+    align-items: center;
+    padding: 4px 0;
+    border-bottom-width: 1px;
+    border-color: var(--sbu-border);
+}
+
+.sbu-diff__mark {
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    margin-right: 8px;
+}
+
+.sbu-diff__text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    font-size: 11px;
+    color: var(--sbu-text);
+    white-space: normal;
+}
+
+.sbu-diff__value {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: var(--sbu-warning);
+    margin-left: 8px;
+}
+
+.sbu-narrow .sbu-diffs {
+    flex-direction: column;
+}
+
+.sbu-narrow .sbu-diffs__side {
+    margin: 0 0 10px 0;
+}
+
+/* ---------- compare: specs ---------- */
+
+.sbu-pair-legend {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin: 4px 0 6px 0;
+}
+
+.sbu-pair-legend__item {
+    flex-direction: row;
+    align-items: center;
+    margin: 0 16px 4px 0;
+}
+
+.sbu-pair-legend__name {
+    font-size: 11px;
+    color: var(--sbu-text-muted);
+}
+
+.sbu-twin {
+    flex-direction: row;
+    align-items: center;
+    padding: 7px 0;
+    border-bottom-width: 1px;
+    border-color: var(--sbu-border);
+}
+
+.sbu-twin__name {
+    flex-shrink: 0;
+    width: 120px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    white-space: normal;
+    margin-right: 10px;
+}
+
+.sbu-twin__bars {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.sbu-twin__line {
+    flex-direction: row;
+    align-items: center;
+    margin: 2px 0;
+}
+
+.sbu-twin__line > .sbu-bar {
+    height: 12px;
+}
+
+.sbu-twin__value {
+    flex-shrink: 0;
+    width: 86px;
+    font-size: 11px;
+    color: var(--sbu-text-muted);
+    -unity-text-align: middle-right;
+    margin-left: 8px;
+}
+
+.sbu-twin__value--larger {
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+}
+
+.sbu-twin__delta {
+    flex-shrink: 0;
+    width: 104px;
+    align-items: flex-end;
+    margin-left: 10px;
+}
+
+.sbu-twin__percent {
+    font-size: 10px;
+    color: var(--sbu-text-faint);
+    margin-top: 2px;
+}
+
+.sbu-narrow .sbu-twin {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.sbu-narrow .sbu-twin__name {
+    width: auto;
+    margin: 0 0 4px 0;
+}
+
+.sbu-narrow .sbu-twin__bars {
+    flex-grow: 0;
+}
+
+.sbu-narrow .sbu-twin__delta {
+    width: auto;
+    flex-direction: row;
+    align-items: center;
+    margin: 4px 0 0 0;
+}
+
+.sbu-narrow .sbu-twin__percent {
+    margin: 0 0 0 6px;
+}
+
+.sbu-spec {
+    flex-direction: row;
+    align-items: center;
+    padding: 5px 0;
+    border-bottom-width: 1px;
+    border-color: var(--sbu-border);
+}
+
+.sbu-spec__name {
+    flex-shrink: 0;
+    width: 120px;
+    font-size: 11px;
+    color: var(--sbu-text-muted);
+    margin-right: 10px;
+}
+
+.sbu-spec__value {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--sbu-text);
+    white-space: normal;
+    margin-right: 8px;
+    padding-left: 7px;
+    border-left-width: 3px;
+}
+
+.sbu-spec__value--left {
+    border-left-color: #5b9dff;
+}
+
+.sbu-spec__value--right {
+    border-left-color: #ff8a4c;
+}
+
+.sbu-spec__end {
+    flex-shrink: 0;
+    width: 104px;
+    align-items: flex-end;
+}
+
+.sbu-narrow .sbu-spec__name {
+    width: 80px;
+}
+
+.sbu-narrow .sbu-spec__end {
+    width: 72px;
+}
+
+/* ---------- compare: what changed ---------- */
+
+.sbu-compare__filter {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
+    padding: 0;
+    margin-top: 2px;
+    background-color: transparent;
+    border-bottom-width: 0;
+}
+
+.sbu-change-total {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.sbu-change-total__text {
+    flex-grow: 1;
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+}
+
+/* ---------- steamworks checks ---------- */
+
+.sbu-steamworks__text {
+    font-size: 11px;
+    color: var(--sbu-text);
+    white-space: normal;
+    margin-bottom: 2px;
+}
+
+/* ---------- build actions ---------- */
+
+.sbu-actions__head {
+    flex-direction: row;
+    align-items: center;
+    margin: 6px 0 4px 0;
+}
+
+.sbu-actions__title {
+    flex-grow: 1;
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+}
+
+.sbu-action {
+    background-color: var(--sbu-panel);
+    border-radius: var(--sbu-radius-small);
+    border-width: 1px;
+    border-color: var(--sbu-border);
+    padding: 6px 8px;
+    margin-bottom: 4px;
+}
+
+.sbu-action--off {
+    opacity: 0.55;
+}
+
+.sbu-action__main {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.sbu-action__target {
+    flex-grow: 1;
+    flex-basis: 160px;
+    min-width: 120px;
+    margin: 2px 4px 2px 0;
+}
+
+.sbu-action__method {
+    flex-grow: 2;
+    flex-basis: 200px;
+    min-width: 140px;
+    margin: 2px 4px 2px 0;
+    -unity-text-align: middle-left;
+}
+
+.sbu-action__args {
+    margin: 4px 0 0 22px;
+}
+
+.sbu-action__args .unity-base-field__label {
+    min-width: 110px;
+    color: var(--sbu-text-muted);
+    font-size: 11px;
+}
+
+.sbu-action__hint {
+    font-size: 10px;
+    color: var(--sbu-text-faint);
+    margin: 2px 0 0 22px;
+    white-space: normal;
+}
+
+/* ---------- file tree ---------- */
+
+.sbu-tree {
+    margin-top: 6px;
+    padding: 4px 6px;
+    border-width: 1px;
+    border-color: var(--sbu-border);
+    border-radius: var(--sbu-radius-small);
+    background-color: var(--sbu-panel);
+}
+
+.sbu-tree .unity-foldout__content {
+    margin-left: 14px;
+}
+
+.sbu-tree__file {
+    flex-direction: row;
+    min-height: 18px;
+    align-items: center;
+    padding-left: 16px;
+}
+
+.sbu-tree__name {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sbu-tree__size {
+    flex-shrink: 0;
+    margin-left: 8px;
+    font-size: 10px;
+    color: var(--sbu-text-muted);
+    -unity-text-align: middle-right;
+}
+
+/* ---------- responsive: landscape (wide and short) ---------- */
+
+.sbu-landscape .sbu-body {
+    flex-direction: row;
+}
+
+.sbu-landscape .sbu-tabs {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    width: 148px;
+    padding: 10px 8px;
+    border-bottom-width: 0;
+    border-right-width: 1px;
+    border-right-color: var(--sbu-border);
+}
+
+.sbu-landscape .sbu-tab {
+    margin: 0 0 2px 0;
+    padding: 6px 10px;
+    border-bottom-width: 0;
+    border-left-width: 2px;
+    border-left-color: transparent;
+    border-radius: var(--sbu-radius-small);
+}
+
+.sbu-landscape .sbu-tab--active {
+    border-left-color: var(--sbu-accent);
+    background-color: var(--sbu-card);
+}
+
+/* ---------- responsive: short ---------- */
+
+.sbu-short .sbu-subtitle {
+    display: none;
+}
+
+.sbu-short .sbu-header {
+    padding: 6px 12px;
+}
+
+.sbu-short .sbu-title {
+    font-size: 14px;
+}
+
+.sbu-short .sbu-header__logo {
+    width: 20px;
+    height: 20px;
+    margin-right: 8px;
+}
+
+.sbu-short .sbu-content {
+    padding: 8px 12px;
+}
+
+/* ---------- responsive: narrow ---------- */
+
+.sbu-narrow .sbu-header {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.sbu-narrow .sbu-header__brand {
+    margin-right: 0;
+}
+
+.sbu-narrow .sbu-header__actions {
+    justify-content: flex-start;
+    margin-top: 8px;
+}
+
+.sbu-narrow .sbu-header__actions {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.sbu-narrow .sbu-header__field {
+    width: auto;
+    margin: 0 0 4px 0;
+}
+
+.sbu-narrow .sbu-tabs {
+    padding: 6px 8px 0 8px;
+}
+
+.sbu-narrow .sbu-tab {
+    padding: 5px 8px 7px 8px;
+}
+
+.sbu-narrow .sbu-content {
+    padding: 10px 8px;
+}
+
+.sbu-narrow .sbu-card {
+    padding: 10px;
+}
+
+.sbu-narrow .sbu-line {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.sbu-narrow .sbu-line__label {
+    width: auto;
+    margin-bottom: 2px;
+}
+
+.sbu-narrow .sbu-line__field {
+    margin: 0;
+}
+
+/* Each button keeps its 6px left margin; the row moves left by as much, so the first lines up with the label. */
+.sbu-narrow .sbu-line__buttons {
+    margin: 4px 0 0 -6px;
+}
+
+.sbu-narrow .sbu-header__buttons {
+    margin-left: -6px;
+}
+
+.sbu-narrow .sbu-line > .sbu-button {
+    align-self: flex-start;
+    margin: 4px 0 0 0;
+}
+
+.sbu-narrow .sbu-inspector .unity-base-field__label,
+.sbu-narrow .sbu-field > .unity-base-field__label {
+    width: 110px;
+    min-width: 110px;
+    white-space: normal;
+}
+
+.sbu-narrow .sbu-model {
+    flex-wrap: wrap;
+}
+
+.sbu-narrow .sbu-model__controls {
+    width: 100%;
+    justify-content: flex-start;
+    margin-top: 6px;
+}
+
+.sbu-narrow .sbu-card__head {
+    flex-wrap: wrap;
+}
+
+.sbu-narrow .sbu-action__args {
+    margin-left: 0;
+}
+
+.sbu-narrow .sbu-action__args .unity-base-field__label {
+    min-width: 80px;
+}
+
+/* ---------- setup window: one question per page ---------- */
+
+.sbu-setup__top {
+    padding: 14px 28px 12px 28px;
+    background-color: var(--sbu-panel);
+    border-bottom-width: 1px;
+    border-bottom-color: var(--sbu-border);
+}
+
+.sbu-setup__top-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 9px;
+}
+
+.sbu-setup__brand-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.sbu-setup__brand-logo {
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+}
+
+.sbu-setup__hero-logo {
+    width: 60px;
+    height: 60px;
+    margin-bottom: 18px;
+}
+
+.sbu-setup__brand {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+}
+
+.sbu-setup__count {
+    font-size: 11px;
+    color: var(--sbu-text-muted);
+}
+
+.sbu-setup__top > .sbu-meter {
+    flex-grow: 0;
+    height: 4px;
+}
+
+.sbu-setup__scroll {
+    flex-grow: 1;
+}
+
+.sbu-setup__page {
+    padding: 30px 32px 24px 32px;
+}
+
+.sbu-setup__hero {
+    font-size: 23px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    white-space: normal;
+    margin-bottom: 10px;
+}
+
+.sbu-setup__lead {
+    font-size: 14px;
+    color: var(--sbu-text);
+    white-space: normal;
+    margin-bottom: 10px;
+}
+
+.sbu-setup__text {
+    font-size: 12px;
+    color: var(--sbu-text-muted);
+    white-space: normal;
+    margin-bottom: 18px;
+}
+
+.sbu-setup__subhead {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: var(--sbu-text-muted);
+    margin-bottom: 8px;
+}
+
+.sbu-setup__question {
+    font-size: 19px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    white-space: normal;
+    margin-bottom: 8px;
+}
+
+.sbu-setup__hint {
+    font-size: 12px;
+    color: var(--sbu-text-muted);
+    white-space: normal;
+}
+
+.sbu-setup__input {
+    margin: 18px 0 0 0;
+}
+
+.sbu-setup__input > .unity-base-text-field__input {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 15px;
+    color: var(--sbu-text);
+    background-color: var(--sbu-card);
+    border-width: 1px;
+    border-color: var(--sbu-border-strong);
+    border-radius: var(--sbu-radius-small);
+}
+
+.sbu-setup__input:focus > .unity-base-text-field__input,
+.sbu-setup__input > .unity-base-text-field__input:focus {
+    border-color: var(--sbu-accent);
+}
+
+.sbu-setup__error {
+    font-size: 11px;
+    color: var(--sbu-error);
+    white-space: normal;
+    margin-top: 6px;
+}
+
+.sbu-setup__note {
+    font-size: 11px;
+    color: var(--sbu-text-faint);
+    white-space: normal;
+    margin-top: 10px;
+}
+
+.sbu-setup__buttons {
+    margin-top: 12px;
+}
+
+.sbu-setup__buttons > .sbu-button {
+    height: 28px;
+}
+
+.sbu-setup__meter {
+    flex-grow: 0;
+    margin-top: 18px;
+}
+
+.sbu-setup__page > .sbu-callout {
+    margin-top: 16px;
+}
+
+.sbu-setup__item {
+    flex-direction: row;
+    align-items: center;
+    padding: 9px 12px;
+    margin-bottom: 6px;
+    border-radius: var(--sbu-radius-small);
+    background-color: var(--sbu-card);
+}
+
+.sbu-setup__item-number {
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    margin-right: 12px;
+    border-radius: 11px;
+    background-color: var(--sbu-accent-soft);
+    color: var(--sbu-accent);
+    font-size: 11px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.sbu-setup__item-text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--sbu-text);
+    white-space: normal;
+}
+
+.sbu-setup__rows {
+    margin-top: 16px;
+    border-top-width: 1px;
+    border-top-color: var(--sbu-border);
+}
+
+.sbu-setup__row {
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--sbu-border);
+}
+
+.sbu-setup__row-label {
+    width: 120px;
+    min-width: 120px;
+    font-size: 12px;
+    color: var(--sbu-text-muted);
+}
+
+.sbu-setup__row-value {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--sbu-text);
+    white-space: normal;
+}
+
+.sbu-setup__footer {
+    flex-direction: row;
+    align-items: center;
+    padding: 12px 24px;
+    background-color: var(--sbu-panel);
+    border-top-width: 1px;
+    border-top-color: var(--sbu-border);
+}
+
+.sbu-setup__footer-spacer {
+    flex-grow: 1;
+}
+
+.sbu-setup__footer > .sbu-button {
+    height: 32px;
+    padding: 0 16px;
+    font-size: 12px;
+}
+
+.sbu-setup__footer > .sbu-button--ghost {
+    padding: 0 10px;
+}
+
+.sbu-setup.sbu-narrow .sbu-setup__page {
+    padding: 20px 18px 18px 18px;
+}
+
+.sbu-setup.sbu-narrow .sbu-setup__top {
+    padding: 12px 18px 10px 18px;
+}
+
+.sbu-setup.sbu-narrow .sbu-setup__footer {
+    padding: 10px 14px;
+}
+
+.sbu-setup.sbu-narrow .sbu-setup__row {
+    flex-wrap: wrap;
+}
+
+.sbu-setup.sbu-narrow .sbu-setup__row-label {
+    width: 100%;
+    margin-bottom: 2px;
+}
+
+/* ---------- Steam apps, depots, build types ---------- */
+
+/* One Steam app on the Settings tab, with its depots. */
+.sbu-app {
+    margin: 0 0 10px 0;
+    padding: 8px 10px 4px 10px;
+    border-width: 1px;
+    border-color: var(--sbu-border);
+    border-radius: var(--sbu-radius);
+    background-color: var(--sbu-bg);
+}
+
+/* Controls side by side on one line, wrapping onto the next when the window is too narrow. */
+.sbu-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 4px;
+}
+
+.sbu-row__grow {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 60px;
+}
+
+.sbu-row__caption {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    margin: 6px 8px 2px 0;
+}
+
+.sbu-row__hint {
+    font-size: 10px;
+    color: var(--sbu-text-muted);
+    margin: 0 6px;
+    white-space: normal;
+    flex-shrink: 1;
+}
+
+.sbu-depot {
+    margin-left: 8px;
+}
+
+.sbu-depot__platform {
+    width: 120px;
+    min-width: 120px;
+    flex-shrink: 0;
+    margin-left: 0;
+}
+
+/* The "= App ID + 1" after a depot ID, the same width on every row so the ID fields line up. */
+.sbu-depot__hint {
+    width: 84px;
+    flex-shrink: 0;
+    font-size: 10px;
+    color: var(--sbu-text-muted);
+    margin: 0 4px 0 6px;
+}
+
+/* A line of help under a caption. */
+.sbu-row__note {
+    font-size: 10px;
+    color: var(--sbu-text-muted);
+    white-space: normal;
+    margin: 0 0 6px 0;
+}
+
+/* A part of a card set off from what comes before it. */
+.sbu-section-break {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top-width: 1px;
+    border-top-color: var(--sbu-border);
+}
+
+/* One build value link: the row, then what it writes. */
+.sbu-link {
+    margin-bottom: 6px;
+}
+
+.sbu-link__value {
+    width: 110px;
+    min-width: 110px;
+    flex-shrink: 0;
+    margin-left: 0;
+}
+
+/* The object and member fields of a link: when both do not fit beside the value, they wrap under it. */
+.sbu-link .sbu-row__grow {
+    min-width: 150px;
+    margin-bottom: 3px;
+}
+
+.sbu-link .unity-object-field-display__label {
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.sbu-link__hint {
+    font-size: 10px;
+    color: var(--sbu-success);
+    margin: 0 0 0 4px;
+    white-space: normal;
+}
+
+/* A depot no build goes to, in the upload's depot list. */
+.sbu-model--missing .sbu-model__name {
+    color: var(--sbu-text-muted);
+}
+
+.sbu-model--missing .sbu-model__meta {
+    color: var(--sbu-warning);
+}
+
+/* ---------- setup window: welcome, Connect to Steam, Steam app page ---------- */
+
+.sbu-setup__features {
+    margin: 8px 0 4px 0;
+}
+
+.sbu-setup__feature {
+    flex-direction: row;
+    align-items: flex-start;
+    padding: 5px 0;
+}
+
+.sbu-setup__feature-dot {
+    width: 7px;
+    height: 7px;
+    min-width: 7px;
+    margin: 5px 12px 0 4px;
+    border-radius: 4px;
+    background-color: var(--sbu-accent);
+}
+
+.sbu-setup__subhead--spaced {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    margin: 22px 0 6px 0;
+}
+
+/* One thing the tool depends on (SteamCMD, Steamworks), as a numbered block. */
+.sbu-setup__need {
+    margin-top: 16px;
+    padding: 14px 16px 14px 16px;
+    border-width: 1px;
+    border-color: var(--sbu-border);
+    border-radius: var(--sbu-radius);
+    background-color: var(--sbu-card);
+}
+
+.sbu-setup__need-head {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.sbu-setup__need-titles {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.sbu-setup__need-title {
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+}
+
+.sbu-setup__need-role {
+    font-size: 11px;
+    color: var(--sbu-text-muted);
+}
+
+.sbu-setup__need-text {
+    font-size: 12px;
+    color: var(--sbu-text-muted);
+    white-space: normal;
+    margin-bottom: 4px;
+}
+
+/* The login, drawn as part of the SteamCMD block. */
+.sbu-setup__sub {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top-width: 1px;
+    border-top-color: var(--sbu-border);
+}
+
+.sbu-setup__sub-title {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+    margin-bottom: 4px;
+}
+
+.sbu-setup__check {
+    flex-direction: row;
+    align-items: flex-start;
+    margin-top: 8px;
+}
+
+.sbu-setup__check-mark {
+    width: 18px;
+    height: 18px;
+    min-width: 18px;
+    margin-right: 8px;
+    border-radius: 9px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.sbu-setup__check--ok .sbu-setup__check-mark {
+    color: var(--sbu-success);
+    background-color: var(--sbu-success-soft);
+}
+
+.sbu-setup__check--warn .sbu-setup__check-mark {
+    color: var(--sbu-warning);
+    background-color: var(--sbu-warning-soft);
+}
+
+.sbu-setup__check-text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--sbu-text);
+    white-space: normal;
+    padding-top: 1px;
+}
+
+/* Labelled fields: the account name, and the Steam app page. */
+.sbu-setup__field {
+    margin: 10px 0 0 0;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.sbu-setup__field > .unity-label {
+    min-width: 130px;
+    width: 130px;
+    font-size: 12px;
+    color: var(--sbu-text-muted);
+    -unity-text-align: middle-left;
+}
+
+.sbu-setup__field > .unity-base-text-field__input {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 13px;
+    color: var(--sbu-text);
+    background-color: var(--sbu-bg);
+    border-width: 1px;
+    border-color: var(--sbu-border-strong);
+    border-radius: var(--sbu-radius-small);
+}
+
+.sbu-setup__field:focus > .unity-base-text-field__input,
+.sbu-setup__field > .unity-base-text-field__input:focus {
+    border-color: var(--sbu-accent);
+}
+
+.sbu-setup__field-row {
+    flex-direction: row;
+    align-items: flex-end;
+}
+
+.sbu-setup__remove {
+    width: 30px;
+    height: 30px;
+    margin: 0 0 0 6px;
+    padding: 0;
+    font-size: 15px;
+}
+
+.sbu-setup__block {
+    margin-top: 16px;
+    padding: 6px 16px 14px 16px;
+    border-width: 1px;
+    border-color: var(--sbu-border);
+    border-radius: var(--sbu-radius);
+    background-color: var(--sbu-card);
+}
+
+.sbu-setup__block-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+}
+
+.sbu-setup__block-head > .sbu-setup__remove {
+    margin: 0;
+}
+
+.sbu-setup__row-note {
+    font-size: 11px;
+    color: var(--sbu-warning);
+    white-space: normal;
+    margin: 4px 0 0 130px;
+}
+
+.sbu-setup__page > .sbu-setup__row {
+    margin-top: 18px;
+    border-top-width: 1px;
+    border-top-color: var(--sbu-border);
+}
+
+.sbu-setup__item > .sbu-button {
+    margin-left: 10px;
+}
+
+.sbu-setup.sbu-narrow .sbu-setup__field {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.sbu-setup.sbu-narrow .sbu-setup__field > .unity-label {
+    width: auto;
+    min-width: 0;
+    margin-bottom: 3px;
+}
+
+.sbu-setup.sbu-narrow .sbu-setup__row-note {
+    margin-left: 0;
+}
+
+/* "See everything it does": a sheet over the setup. */
+.sbu-setup__overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    padding: 24px;
+    background-color: rgba(0, 0, 0, 0.6);
+}
+
+.sbu-setup__sheet {
+    flex-grow: 1;
+    border-width: 1px;
+    border-color: var(--sbu-border-strong);
+    border-radius: var(--sbu-radius);
+    background-color: var(--sbu-panel);
+}
+
+.sbu-setup__sheet-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--sbu-border);
+}
+
+.sbu-setup__sheet-title {
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: var(--sbu-text);
+}
+
+.sbu-setup__sheet-scroll {
+    flex-grow: 1;
+}
+
+.sbu-setup__sheet-scroll > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container {
+    padding: 4px 20px 18px 20px;
+}
+
+.sbu-setup__sheet-group {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: var(--sbu-accent);
+    margin: 14px 0 2px 0;
+}
+
+/* ---------- the bar on top: Build, Upload, and what to do next ---------- */
+
+.sbu-quick {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 10px 14px 4px 14px;
+    background-color: var(--sbu-panel);
+    border-bottom-width: 1px;
+    border-bottom-color: var(--sbu-border);
+}
+
+.sbu-quick__button {
+    height: 50px;
+    min-width: 190px;
+    max-width: 320px;
+    flex-shrink: 1;
+    margin: 0 10px 6px 0;
+    padding: 0 18px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    border-radius: var(--sbu-radius);
+}
+
+.sbu-quick__title {
+    font-size: 15px;
+    -unity-font-style: bold;
+    padding: 0;
+    margin: 0;
+}
+
+.sbu-quick__meta {
+    font-size: 10px;
+    padding: 0;
+    margin: 1px 0 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 280px;
+    -unity-font-style: normal;
+}
+
+.sbu-quick__button.sbu-button--primary .sbu-quick__meta {
+    color: rgba(15, 22, 38, 0.75);
+}
+
+.sbu-quick__button:disabled {
+    opacity: 0.45;
+}
+
+.sbu-quick__state {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 200px;
+    margin-bottom: 6px;
+}
+
+.sbu-quick__status {
+    flex-shrink: 1;
+    min-width: 0;
+    font-size: 12px;
+    white-space: normal;
+    color: var(--sbu-text-muted);
+}
+
+.sbu-quick__status--success {
+    color: var(--sbu-success);
+}
+
+.sbu-quick__status--warning {
+    color: var(--sbu-warning);
+}
+
+.sbu-quick__status--error {
+    color: var(--sbu-error);
+}
+
+.sbu-button--big {
+    height: 34px;
+    padding: 0 22px;
+    font-size: 13px;
+}
+
+.sbu-profiles__footer {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top-width: 1px;
+    border-top-color: var(--sbu-border);
+}
+
+/* ---------- cards that open and close ---------- */
+
+.sbu-fold__head {
+    cursor: link;
+}
+
+
+.sbu-fold--closed {
+    padding-bottom: 10px;
+    background-color: var(--sbu-panel);
+}
+
+.sbu-fold--closed > .sbu-card__head {
+    margin-bottom: 0;
+}
+
+.sbu-fold__head:hover .sbu-card__title {
+    color: var(--sbu-accent);
+}
+
+.sbu-narrow .sbu-quick__button {
+    min-width: 140px;
+    flex-grow: 1;
+}
+
+/* The big buttons' ▾ menus: which profiles to build, which build to upload. */
+.sbu-quick__split {
+    flex-direction: row;
+    flex-shrink: 1;
+    margin: 0 10px 6px 0;
+}
+
+.sbu-quick__split > .sbu-quick__button {
+    margin: 0;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.sbu-quick__more {
+    width: 30px;
+    min-width: 30px;
+    height: 50px;
+    margin: 0 0 0 1px;
+    padding: 0;
+    font-size: 13px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    border-top-right-radius: var(--sbu-radius);
+    border-bottom-right-radius: var(--sbu-radius);
+    -unity-text-align: middle-center;
+}
+
+.sbu-quick__more:disabled {
+    opacity: 0.45;
+}
+
+.sbu-narrow .sbu-quick__split {
+    flex-grow: 1;
+}
+
+.sbu-narrow .sbu-quick__split > .sbu-quick__button {
+    flex-grow: 1;
+}
+
+/* Fixes from the visual check. */
+.sbu-setup__top,
+.sbu-setup__footer {
+    flex-shrink: 0;
+}
+
+/* The setup's secondary buttons keep a frame, so they read as buttons. */
+.sbu-setup__buttons > .sbu-button--ghost,
+.sbu-setup__item > .sbu-button--ghost,
+.sbu-setup__row > .sbu-button--ghost {
+    background-color: var(--sbu-card);
+    border-color: var(--sbu-border-strong);
+    color: var(--sbu-text);
+    padding: 0 12px;
+}
+
+.sbu-setup__need .sbu-setup__buttons > .sbu-button--ghost,
+.sbu-setup__block .sbu-setup__buttons > .sbu-button--ghost {
+    background-color: var(--sbu-bg);
+}
+
+/* The row's first button, marked in code: UI Toolkit style sheets have no first-child selector. */
+.sbu-setup__buttons > .sbu-setup__first {
+    margin-left: 0;
+}
+
+.sbu-setup__sheet-scroll .unity-scroll-view__content-container {
+    padding: 4px 20px 18px 20px;
+}
+
+.sbu-setup__hint--gap {
+    margin-bottom: 10px;
+}
+
+.sbu-profiles__toggle {
+    flex-shrink: 0;
+    margin: 0;
+}
+
+.sbu-profiles__toggle .unity-toggle__text {
+    font-size: 11px;
+    color: var(--sbu-text);
+    margin-left: 4px;
+}
+
+.sbu-depot__platform {
+    margin-right: 6px;
+}
+
+/* The note that the tool is not Valve's. */
+.sbu-setup__legal {
+    font-size: 10px;
+    color: var(--sbu-text-faint);
+    white-space: normal;
+    margin-top: 18px;
+}

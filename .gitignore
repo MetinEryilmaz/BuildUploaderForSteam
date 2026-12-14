@@ -1,0 +1,57 @@
+# Unity: folders Unity makes and rebuilds itself
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# IDE files Unity generates
+.vs/
+.vscode/
+.idea/
+.consulo/
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# Crash reports and OS files
+sysinfo.txt
+crashlytics-buildid.txt
+.DS_Store
+Thumbs.db
+
+# Exported packages and builds
+*.unitypackage
+*.apk
+*.aab
+*.app
+
+# The tool's SteamCMD and the Steam login it saves (it also has a .gitignore of its own)
+/Assets/BuildUploader/SteamCMD~/
+
+# Packages used only to develop and upload the tool (Unity's own; not part of the tool)
+/Packages/com.unity.pipeline/
+/Packages/com.unity.asset-store-tools/
+/Packages/packages-lock.json
+
+# Asset Store listing notes (the images stay, the README uses them)
+/AssetStore/Listing.md
+/AssetStore/Translations.json

@@ -1,0 +1,69 @@
+# Changelog
+
+## 1.4.0
+
+Ready for the Unity Asset Store.
+
+- **Get Steamworks.NET** replaces **Install Steamworks.NET**. It opens Steamworks.NET's install guide and copies its Package Manager git URL; you add the package with **+ > Install package from git URL**. Asset Store tools may not add packages to a project themselves. The tool still checks whether your game has it.
+- New `Third-Party Notices.txt`: the software the tool works with (SteamCMD, Steamworks.NET, SteamManager), where each comes from, and its license. None of it is in the package.
+- The main toolbar button no longer shows itself the first time: that needed a part of Unity that is not public. Right-click the toolbar and tick **Build Uploader for Steam** to show it.
+- `BuildInfo.cs` reads its values again each time play mode starts, so it is right when **Enter Play Mode Options** skip reloading scripts. Press **Make BuildInfo.cs** on the Settings tab again to get this.
+- Fixed: Unity 6.6 warned (UAC0005) about how the tool listed loaded assemblies.
+- The setup window no longer says "Installed" twice before SteamCMD first runs.
+
+## 1.3.0
+
+- **Joining a project that is already set up** (cloned from a teammate's repository): the setup no longer asks for a new App ID and config. It asks only for this computer's part, SteamCMD and your own Steam login, and opens by itself the first time the project is opened on a computer without them. **Tools > Build Uploader for Steam Setup…** does the same; **New…** in the window's header still makes another config.
+- Fixed: an upload that went up could end with an "upload failed" popup. When SteamCMD updates itself it starts again as a new process, and the first one exits; the tool took that for the end of the upload. It now waits until SteamCMD's log names the new build or no SteamCMD is left running, and also reads the log SteamCMD set aside when it reached 1 MB during the upload.
+- When an upload is done, the popup has a button to the Builds page of the app it went to. When SteamCMD ends without an error but does not name the build, the popup says to check that page instead of calling it failed (`Api.UploadStatus()` state `Unconfirmed`). The failed popup has the button too.
+- Steamworks buttons: **Steamworks builds** on the Builds tab; **All apps** on Settings > Steam apps, and for each app with an App ID, **Depots**, **Launch options** (where the game's .exe is set), **Builds** and **App page**.
+- The Report and Compare tabs are one **Reports** tab, with **One build** and **Compare two** at its top. **Settings** is the last tab.
+- Fixed: importing the package logged "Unknown pseudo class first-child" for its style sheet, and on Unity 6.6 an obsolete-API warning.
+
+## 1.2.0
+
+- **Renamed to Build Uploader for Steam**, so the product name, code and folders do not lead with Valve's trademark: the namespace is `BuildUploader` (was `SteamBuildUploader`), the assembly `BuildUploader.Editor`, the menu **Tools > Build Uploader for Steam**, and the package folder `Assets/BuildUploader`. Scripts that call `SteamBuildUploader.Api` now call `BuildUploader.Api`. Your config, settings, saved login, build folders and build actions keep working. The window, the setup and the README say the tool is independent of Valve.
+  **To update from 1.1:** delete the `Editor` folder inside `Assets/SteamBuildUploader`, rename `Assets/SteamBuildUploader` to `BuildUploader`, then import. Otherwise Unity keeps two copies of some files and reports errors.
+- The tool finds its own files (assembly, styles, icons) by their GUIDs, so renaming or moving its folder does not break it.
+- Steam apps hold a depot per platform (Windows, macOS, Linux or any). A profile uploads to the depot of the platform it builds, and the Settings tab edits each app with its depots.
+- One upload sends every platform of a version: the picked build goes up with the same app's builds of the same version and build type for its other depots, as one Steam build. The Upload tab lists them under **Depots in this upload**, each with its files and scripts. Several apps (the game and its demo) go up in one SteamCMD run.
+- The Upload tab warns that macOS and Linux builds uploaded from Windows lose their executable permission, and that two builds for one depot cannot go up together.
+- A macOS profile in a Windows or Linux editor is flagged **build on a Mac**, and **Build** asks before building it: made there, the app cannot be code-signed (Apple silicon Macs refuse it), loses its executable flag on Windows, and fails outright with IL2CPP. `Api.Status()` lists it under each profile's `warnings`.
+- The page lays itself out again when a profile's target or Build Profile changes, so its depot and warnings are current.
+- Build types (Release, Demo, Playtest, Dev, or the values of the game's own enum): each profile has one. **Make BuildInfo.cs** writes `BuildInfo` and `BuildType` for the game to read, stamped per build without recompiling. **Play mode acts as** sets what the editor plays as and writes its App ID into `steam_appid.txt`. Optional `BUILD_<TYPE>` defines.
+- **Each build also sets**: link build values (build type, App ID, depot, version, platform, profile name, development) to a field in your own config script or a property on your own asset; put back after the batch. Build actions get the build type, App ID, depot and platform in `BuildActionContext`.
+- Folder name tokens `{buildtype}` and `{platform}`. The Builds tab shows each build's build type and platform.
+- `Api.BuildTypes()`, `Api.SetPlayMode()`, `Api.GenerateBuildInfo()`; `Api.Status()` lists apps with their depots and the build types; `Api.Upload()` and `Api.PreviewUpload()` send a version's depots together (`together: false` for one build).
+- **Share with my other projects…** (Settings tab, off by default): one SteamCMD and one login for every Unity project on the machine, kept outside the projects. `Api.ShareSteamCmd()`. The Steam account name is also remembered for your other projects.
+- A simpler window: **Build** and **Upload to Steam** as big buttons on top of every tab, each with a **▾** to pick which profiles to build or which build to upload, with one line saying what to do next and a button that goes there. The Build tab starts with the profiles; Output, Play mode and the Upload tab's build, Steam, scripts and file lists, and the Settings tab's Steamworks, build types, uploads, what ships, every build and agent cards fold away (click a title to open; remembered per computer). The Actions tab moved to the end.
+- A new setup for people who have never built a game: a welcome with the main features (and all of them on request), **Connect to Steam** (SteamCMD with the login inside it, and whether the game has Steamworks), where builds go, and **Your game on Steam** with more depots and apps on the same page. It ends with what to set once on the Steamworks site, each with a link.
+- A profile that cannot build says so: when the platform's Build Support module is not installed, and when the Scene List is empty (for profiles without a Unity Build Profile).
+- A config from 1.1 is updated when opened: each app gets a depot for its profiles' platform, the same App ID entered twice becomes one app, and each profile gets a build type.
+
+## 1.1.1
+
+- Fixed: logging in and uploading on Windows could stop with "'steamcmd.exe' is not recognized" where `NoDefaultCurrentDirectoryInExePath` is set. The scripts now run `.\steamcmd.exe` from SteamCMD's folder.
+
+## 1.1.0
+
+- Report tab: one build, picked on the page, with a summary (upload size, key numbers, what it is made of as coloured bars) before the details. `Api.BuildReport()` gives agents the same.
+- Compare tab: any two builds or kept reports side by side, laid out like a hardware comparison: verdict, key differences, specs as paired bars, breakdown by group and asset type, then every change, filtered by grown, shrunk, added or removed, and saved as text. `Api.CompareBuilds()` gives agents the same.
+- Delete, keep report: a deleted build can keep its size report (Unity's own several-MB build report copy goes), listed under Kept reports on the Builds tab and in the Report and Compare pickers. `Api.DeleteBuild()` and `Api.ListBuilds()` cover it for agents.
+- Fixed: the package no longer fails to compile on newer Unity versions (seen on macOS): it stopped using `GetInstanceID()`.
+
+## 1.0.0
+
+First release.
+
+- One window, **Tools > Steam Build Uploader**, with Build, Actions, Builds, Upload, Report and Settings tabs. It lays out side by side in a wide window and stacks in a narrow one.
+- On Unity 6.3 and newer, a button at the right of the main toolbar opens the window. It is shown once; right-click the toolbar to hide or show it.
+- Batches of build profiles, each with its own app, Build Profile or platform, options, source and asset overrides. Overrides are put back when the batch ends, also after a script reload or a failed build.
+- Build actions: call public methods of your scripts and assets before and after a batch and around each build, with typed parameters and a `BuildActionContext`.
+- A setup window opens the first time the package is in a project without a config. It asks one question per page (game name, App ID, depot, build folder, Steam account, SteamCMD), shows the answers to check, and makes the config. `Api.CreateConfig` does the same for scripts and agents.
+- SteamCMD lives in the package's own `SteamCMD~` folder: installed from Valve with one button (it updates itself whenever it runs), never imported by Unity or committed to git. Log in once in SteamCMD's own window and see whether a login is saved. Your own SteamCMD (such as the Steamworks SDK's) can be used instead.
+- Uploading works in the Windows and macOS editors. On macOS the tool installs Valve's macOS SteamCMD and runs the login and uploads in Terminal.
+- Uploads are staged in a `SteamUploaderTemp` folder next to the build, hard-linked rather than copied, and deleted when SteamCMD is done; the SteamPipe logs are kept with the build.
+- Upload preview: files, sizes, what is left out, and the exact app and depot scripts, before anything is sent. Preview-only uploads, build descriptions, and a warning when `steam_appid.txt` would ship.
+- Steamworks in the game: checks that Steamworks.NET is in the project, that `steam_appid.txt` holds the App ID, that something starts Steam, and that `SteamAPI.RestartAppIfNecessary` gets the App ID, with a fix for each: install Steamworks.NET, write the file, add SteamManager to the first scene, set the App ID.
+- `SteamBuildUploader.Api` for scripts, CI and AI agents: JSON results, no dialogs. See `AGENTS.md`.
+- Per-user values (Steam account, SteamCMD folder) are kept in `UserSettings`, out of the shared config.
