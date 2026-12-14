@@ -18,7 +18,7 @@ namespace BuildUploader
     public static class Api
     {
         public const string ProductName = "Build Uploader for Steam";
-        public const string Version = "1.4.0";
+        public const string Version = "1.4.2";
 
         /// <summary>Shown in the window, the setup and the docs: the tool is not Valve's, and Steam's names are Valve's trademarks.</summary>
         public const string Disclaimer =

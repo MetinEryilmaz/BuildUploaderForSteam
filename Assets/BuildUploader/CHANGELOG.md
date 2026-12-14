@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.2
+
+- Fixed: the tool reported its version as 1.4.0 (in `Api.Status()` and `Api.Version`).
+
 ## 1.4.1
 
 - Can be installed with Package Manager from the GitHub repository: **+ > Install package from git URL…** with `https://github.com/MetinEryilmaz/BuildUploaderForSteam.git?path=/Assets/BuildUploader`. See **Installing from GitHub with Package Manager** in the README.
