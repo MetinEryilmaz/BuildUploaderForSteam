@@ -8,11 +8,19 @@ Build your Unity game for every platform and upload it to Steam from one editor 
 
 ## Get it
 
-1. Download `BuildUploaderForSteam-<version>.unitypackage` from [Releases](../../releases).
-2. In Unity, open it with **Assets > Import Package > Custom Package…** and import everything.
+**With Package Manager (git URL):**
+
+1. In Unity, open **Window > Package Manager**, press **+** and pick **Install package from git URL…**
+2. Paste:
+   ```
+   https://github.com/MetinEryilmaz/BuildUploaderForSteam.git?path=/Assets/BuildUploader#v1.4.1
+   ```
+   The `#v1.4.1` pins the version. To update later, install the same URL with a newer tag from [Releases](../../releases).
 3. Open **Tools > Build Uploader for Steam**. A short setup connects SteamCMD and your Steam account.
 
-You can also copy `Assets/BuildUploader` from this repository into your project's `Assets` folder. Keep it under `Assets`: the tool downloads SteamCMD into its own folder, so it can't run from a read-only Package Manager package.
+**Or as a .unitypackage:** download `BuildUploaderForSteam-<version>.unitypackage` from [Releases](../../releases) and import it with **Assets > Import Package > Custom Package…**
+
+Installed from a git URL, the package is read-only, so SteamCMD and its login go in your project's `UserSettings/SteamBuildUploader/SteamCMD` (left out of git by Unity's standard `.gitignore`).
 
 ## What it does
 

@@ -25,6 +25,16 @@ Scripts, CI jobs and AI agents can do all of it through `BuildUploader.Api` (see
 - Optional, for your game's own Steam features: **Steamworks.NET** (MIT license), which you add through Package Manager. The tool only checks for it.
 - Made and tested on Unity 6. Written to compile on Unity 2021.3 and newer; Unity 6 Build Profiles are used when present.
 
+## Installing from GitHub with Package Manager
+
+Instead of importing the package into `Assets`, you can add it from its GitHub repository:
+
+1. Open **Window > Package Manager**, press **+**, and pick **Install package from git URL…**
+2. Paste `https://github.com/MetinEryilmaz/BuildUploaderForSteam.git?path=/Assets/BuildUploader#v1.4.1` (the part after `#` picks the version; leave it out to always get the newest).
+3. If the project already has `Assets/BuildUploader`, delete that folder, but move `Assets/BuildUploader/SteamCMD~` to `UserSettings/SteamBuildUploader/SteamCMD` first to keep your Steam login.
+
+A package from a git URL is read-only, so SteamCMD goes in `UserSettings/SteamBuildUploader/SteamCMD` (see **Where files go**). Your config asset, settings and builds stay as they are.
+
 ## Updating from 1.1 (Steam Build Uploader)
 
 Version 1.2 renamed the tool and its folder. Before importing it:
