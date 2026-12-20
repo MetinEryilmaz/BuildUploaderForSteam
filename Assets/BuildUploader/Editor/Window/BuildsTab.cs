@@ -220,10 +220,19 @@ namespace BuildUploader
             SteamBuildManifest manifest = build.Manifest;
             string app = build.IsValid ? $"app {build.AppId} · depot {build.DepotId}" : "no app";
             string type = build.BuildType.Length > 0 ? $"  ·  {build.BuildType}" : string.Empty;
-            text.Add(WindowStyle.WithClass(new Label($"{build.CreatedAtDisplay}  ·  {manifest.Label} ({manifest.Suffix}){type}  ·  {build.VersionDisplay}  ·  {app}  ·  {Fallback(build.Platform, manifest.Target)}"),
+            string goesWith = string.IsNullOrEmpty(manifest.PairVersion) ? string.Empty : $"  ·  goes up with v{manifest.PairVersion} {manifest.PairBuildType}".TrimEnd();
+            text.Add(WindowStyle.WithClass(new Label(build.FromSteam
+                    ? $"downloaded {build.CreatedAtDisplay}  ·  {build.SteamOrigin}{goesWith}  ·  {app}  ·  {Fallback(build.Platform, manifest.Target)}"
+                    : $"{build.CreatedAtDisplay}  ·  {manifest.Label} ({manifest.Suffix}){type}  ·  {build.VersionDisplay}  ·  {app}  ·  {Fallback(build.Platform, manifest.Target)}"),
                 "sbu-model__meta"));
 
             VisualElement badges = WindowStyle.WithClass(new VisualElement(), "sbu-model__badges");
+            if (build.FromSteam)
+            {
+                badges.Add(WindowStyle.Badge(manifest.DeleteAfterUpload ? "from Steam · deleted after upload" : "from Steam", Tone.Info,
+                    "A depot version downloaded from Steam, not a build made here. It goes up again, unchanged, with another platform's build so the Steam build holds every platform."));
+            }
+
             if (!build.IsValid)
             {
                 badges.Add(WindowStyle.Badge("cannot upload", Tone.Error, build.ValidationMessage));

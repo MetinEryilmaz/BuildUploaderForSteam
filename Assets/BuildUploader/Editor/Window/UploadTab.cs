@@ -12,7 +12,7 @@ namespace BuildUploader
     /// Everything an upload of the picked build will do, laid out before it is done: the app and depot, the
     /// SteamCMD folders, the two scripts written for SteamCMD, and the files that go up or stay behind.
     /// </summary>
-    internal sealed class UploadTab : BuildForSteamTab
+    internal sealed partial class UploadTab : BuildForSteamTab
     {
         private const int ShownWarnings = 6;
         private const int OpenedFolderLimit = 400;
@@ -23,7 +23,7 @@ namespace BuildUploader
 
         public override string Title => "Upload";
 
-        public override string Badge => SteamUploadWatcher.IsWatching ? "uploading" : null;
+        public override string Badge => SteamUploadWatcher.IsWatching ? "uploading" : SteamDepotDownload.IsDownloading ? "downloading" : null;
 
         public override void Build(VisualElement page)
         {
@@ -49,7 +49,12 @@ namespace BuildUploader
                 page.Add(blocker);
             }
 
-            foreach (string note in preview.Notes.Distinct())
+            foreach (SteamUploadService.MissingDepot missing in preview.MissingDepots)
+            {
+                page.Add(MissingCallout(missing));
+            }
+
+            foreach (string note in preview.Notes.Distinct().Where(note => preview.MissingDepots.All(missing => missing.Note != note)))
             {
                 VisualElement callout = WindowStyle.Callout(Tone.Warning, "Worth a look", note);
                 if (preview.ShipsSteamAppId && note.StartsWith("steam_appid.txt", System.StringComparison.Ordinal))
@@ -59,6 +64,11 @@ namespace BuildUploader
                 }
 
                 page.Add(callout);
+            }
+
+            foreach (string info in preview.Infos.Distinct())
+            {
+                page.Add(WindowStyle.Callout(Tone.Info, "From Steam", info));
             }
 
             if (build.IsValid && preview.App == null)
@@ -83,8 +93,9 @@ namespace BuildUploader
             SteamBuildInfo build = preview.Build;
             Button upload = WindowStyle.Button(Config.PreviewUploads ? "Upload as preview" : "Upload", () => Upload(preview), primary: true);
             upload.AddToClassList("sbu-button--big");
-            upload.SetEnabled(preview.CanUpload && !SteamBuildRunner.IsRunning);
-            upload.tooltip = preview.CanUpload ? "Stage the files below and open SteamCMD to upload them." : preview.Blocker;
+            upload.SetEnabled(preview.CanUpload && !SteamBuildRunner.IsRunning && !SteamDepotDownload.IsDownloading);
+            upload.tooltip = SteamDepotDownload.IsDownloading ? "A depot is being downloaded from Steam; upload once it is here."
+                : preview.CanUpload ? "Stage the files below and open SteamCMD to upload them." : preview.Blocker;
 
             int depots = preview.Depots.Count();
             VisualElement card = Card(build.FolderName,
@@ -150,7 +161,7 @@ namespace BuildUploader
 
             if (app != null)
             {
-                foreach (string missing in app.Missing)
+                foreach (SteamUploadService.MissingDepot missing in app.MissingDepots)
                 {
                     VisualElement row = WindowStyle.WithClass(new VisualElement(), "sbu-model");
                     row.AddToClassList("sbu-model--missing");
@@ -158,10 +169,18 @@ namespace BuildUploader
                     tick.SetEnabled(false);
                     row.Add(tick);
                     VisualElement text = WindowStyle.WithClass(new VisualElement(), "sbu-model__text");
-                    text.Add(WindowStyle.WithClass(new Label(missing), "sbu-model__name"));
-                    text.Add(WindowStyle.WithClass(new Label($"No build of {release} for it"), "sbu-model__meta"));
+                    text.Add(WindowStyle.WithClass(new Label($"{missing.PlatformName} · depot {missing.DepotId}"), "sbu-model__name"));
+                    text.Add(WindowStyle.WithClass(new Label($"No build of {release} for it: {missing.PlatformName} players on the branch would get no files"), "sbu-model__meta"));
                     row.Add(text);
+                    VisualElement controls = WindowStyle.WithClass(new VisualElement(), "sbu-model__controls");
+                    controls.Add(Small(pickerDepot == missing.DepotId ? "Close" : "Get it from Steam…", () => TogglePicker(missing),
+                        "Download a version of this depot that Steam already has, and send it again with this build, so the Steam build holds every platform."));
+                    row.Add(controls);
                     card.Add(row);
+                    if (pickerDepot == missing.DepotId)
+                    {
+                        card.Add(BuildPicker(preview, missing));
+                    }
                 }
             }
 
@@ -201,7 +220,9 @@ namespace BuildUploader
             row.Add(tick);
             VisualElement text = WindowStyle.WithClass(new VisualElement(), "sbu-model__text");
             text.Add(WindowStyle.WithClass(new Label($"{Fallback(build.Platform, build.Manifest.Target)} · depot {build.DepotId}"), "sbu-model__name"));
-            text.Add(WindowStyle.WithClass(new Label($"{build.FolderName}  ·  built {build.CreatedAtDisplay}"), "sbu-model__meta"));
+            text.Add(WindowStyle.WithClass(new Label(build.FromSteam
+                ? $"{build.FolderName}  ·  {build.SteamOrigin}, downloaded {build.CreatedAtDisplay}{(build.Manifest.DeleteAfterUpload ? "  ·  deleted after the upload" : string.Empty)}"
+                : $"{build.FolderName}  ·  built {build.CreatedAtDisplay}"), "sbu-model__meta"));
             row.Add(text);
             return row;
         }
@@ -358,6 +379,14 @@ namespace BuildUploader
 
         private void Upload(SteamUploadService.Preview preview)
         {
+            List<SteamUploadService.MissingDepot> missing = preview.MissingDepots.ToList();
+            if (missing.Count > 0 && !Config.PreviewUploads && !EditorUtility.DisplayDialog("Upload without every platform?",
+                    string.Join("\n\n", missing.Select(each => each.Warning)), "Upload anyway", "Cancel"))
+            {
+                Context.Report("Upload not started", Tone.Info);
+                return;
+            }
+
             bool uploaded = SteamUploadService.TryUpload(preview.Builds.ToList(), Config, Context.UploadDescription, out string message);
             Context.Report(message, uploaded ? Tone.Success : Tone.Error);
             Context.RequestRebuild();

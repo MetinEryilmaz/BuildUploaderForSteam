@@ -88,6 +88,29 @@ namespace BuildUploader
 
             /// <summary>The app's depots no build in this upload goes to, such as "macOS (depot 481)".</summary>
             public List<string> Missing = new();
+
+            /// <summary>The same depots as <see cref="Missing"/>, with what leaving each out means.</summary>
+            public List<MissingDepot> MissingDepots = new();
+        }
+
+        /// <summary>A depot of the app that no build in the upload goes to: the Steam build will not hold it.</summary>
+        public sealed class MissingDepot
+        {
+            public uint AppId;
+            public uint DepotId;
+            public DepotPlatform Platform;
+
+            /// <summary>Windows, macOS, Linux or Any platform.</summary>
+            public string PlatformName = string.Empty;
+
+            /// <summary>What the Steam build will hold and who gets no files.</summary>
+            public string Warning = string.Empty;
+
+            /// <summary>What can be done about it.</summary>
+            public string Advice = string.Empty;
+
+            /// <summary>The warning and the advice: what the preview's notes hold for this depot.</summary>
+            public string Note => Warning + " " + Advice;
         }
 
         /// <summary>Everything an upload will do: the app builds, their depots and files, and anything in the way.</summary>
@@ -113,11 +136,17 @@ namespace BuildUploader
             /// <summary>Things worth a look before uploading that do not stop it, such as a development build.</summary>
             public List<string> Notes = new();
 
+            /// <summary>Things worth knowing that need nothing done, such as a depot version downloaded from Steam going up unchanged.</summary>
+            public List<string> Infos = new();
+
             /// <summary>Why these builds cannot go up together, such as two for one depot; empty when they can.</summary>
             public string Conflict = string.Empty;
 
             public IEnumerable<DepotUpload> Depots => Apps.SelectMany(app => app.Depots);
             public IEnumerable<SteamBuildInfo> Builds => Depots.Select(depot => depot.Build);
+
+            /// <summary>The depots of the apps in this upload that nothing goes to: their players get no files from this Steam build.</summary>
+            public IEnumerable<MissingDepot> MissingDepots => Apps.SelectMany(app => app.MissingDepots);
 
             /// <summary>The picked build's app in the config, or null.</summary>
             public SteamApp App => Apps.Count > 0 ? Apps[0].App : null;
@@ -176,9 +205,11 @@ namespace BuildUploader
             }
 
             result.Reverse();
+            // A build made here wins over a depot version downloaded from Steam for the same depot.
             List<SteamBuildInfo> pool = (all ?? SteamBuildInfo.Scan(config.ResolvedOutputRoot))
                 .Where(build => build is { IsValid: true })
-                .OrderByDescending(build => build.CreatedAt)
+                .OrderBy(build => build.FromSteam)
+                .ThenByDescending(build => build.CreatedAt)
                 .ToList();
             foreach (SteamBuildInfo build in result.ToList())
             {
@@ -200,9 +231,26 @@ namespace BuildUploader
                 ? WithCompanions(new[] { build }, config, all).Where(other => !SamePath(other, build)).ToList()
                 : new List<SteamBuildInfo>();
 
-        /// <summary>Two builds of one release: the same version and build type (or, for builds made before build types, both development or not).</summary>
+        /// <summary>
+        /// Two builds of one release: the same version and build type (or, for builds made before build types, both
+        /// development or not). A depot version downloaded from Steam belongs to the release it was fetched to go
+        /// up with, whatever version its files are.
+        /// </summary>
         public static bool SameRelease(SteamBuildInfo a, SteamBuildInfo b)
         {
+            if (a.FromSteam || b.FromSteam)
+            {
+                // A download that is not, or no longer, fetched for a release goes up with nothing.
+                if (Unpaired(a) || Unpaired(b))
+                {
+                    return false;
+                }
+
+                (string version, string type) = a.FromSteam ? (a.Manifest.PairVersion ?? string.Empty, a.Manifest.PairBuildType ?? string.Empty) : (a.Version, a.BuildType);
+                (string otherVersion, string otherType) = b.FromSteam ? (b.Manifest.PairVersion ?? string.Empty, b.Manifest.PairBuildType ?? string.Empty) : (b.Version, b.BuildType);
+                return string.Equals(version, otherVersion, StringComparison.Ordinal) && string.Equals(type, otherType, StringComparison.OrdinalIgnoreCase);
+            }
+
             if (!string.Equals(a.Version, b.Version, StringComparison.Ordinal))
             {
                 return false;
@@ -212,6 +260,9 @@ namespace BuildUploader
                 ? string.Equals(a.BuildType, b.BuildType, StringComparison.OrdinalIgnoreCase)
                 : a.Manifest.Development == b.Manifest.Development;
         }
+
+        private static bool Unpaired(SteamBuildInfo build) =>
+            build.FromSteam && string.IsNullOrEmpty(build.Manifest.PairVersion) && string.IsNullOrEmpty(build.Manifest.PairBuildType);
 
         /// <summary>Everything an upload of these builds would do, without doing any of it. The first build is the one picked.</summary>
         public static Preview CreatePreview(SteamBuildInfo build, SteamBuildConfig config, string description = null) =>
@@ -237,8 +288,9 @@ namespace BuildUploader
                         continue;
                     }
 
-                    depot.ShipsSteamAppId = File.Exists(Path.Combine(depot.Build.FullPath, "steam_appid.txt")) && !rules.IsExcludedFile("steam_appid.txt", out _);
-                    Scan(depot.Build.FullPath, depot, rules);
+                    SteamUploadRules depotRules = RulesFor(depot.Build, rules);
+                    depot.ShipsSteamAppId = File.Exists(Path.Combine(depot.Build.FullPath, "steam_appid.txt")) && !depotRules.IsExcludedFile("steam_appid.txt", out _);
+                    Scan(depot.Build.FullPath, depot, depotRules);
                 }
             }
             finally
@@ -254,6 +306,10 @@ namespace BuildUploader
 
             return preview;
         }
+
+        /// <summary>The depots of the builds' apps that no build in the upload goes to, without scanning or touching any file.</summary>
+        public static List<MissingDepot> MissingDepots(IReadOnlyList<SteamBuildInfo> builds, SteamBuildConfig config) =>
+            Plan(builds, config, null).MissingDepots.ToList();
 
         /// <summary>The app builds, depots, scripts and notes of an upload, without scanning or touching any file.</summary>
         private static Preview Plan(IReadOnlyList<SteamBuildInfo> builds, SteamBuildConfig config, string description)
@@ -300,8 +356,15 @@ namespace BuildUploader
                         Platform = build.Platform,
                         ContentFolder = Path.Combine(preview.StagingFolder, "content", build.DepotId.ToString(CultureInfo.InvariantCulture)),
                         DepotVdfPath = Path.Combine(scripts, $"depot_build_{build.DepotId}.vdf"),
-                        DepotVdf = build.IsValid ? DepotVdf(build.DepotId, rules) : string.Empty
+                        DepotVdf = build.IsValid ? DepotVdf(build.DepotId, RulesFor(build, rules)) : string.Empty
                     });
+
+                    if (build.FromSteam)
+                    {
+                        preview.Infos.Add($"{build.FolderName} is depot {build.DepotId} as {build.SteamOrigin} has it, downloaded from Steam. It goes up again unchanged so this Steam build holds every platform; " +
+                                          "Steam already has its files, so it adds next to nothing to the upload." +
+                                          (build.Manifest.DeleteAfterUpload ? " Its folder is deleted once the upload has gone up." : string.Empty));
+                    }
 
                     if (build.Manifest.Development)
                     {
@@ -331,9 +394,22 @@ namespace BuildUploader
                         if (id != 0 && app.Depots.All(each => each.DepotId != id))
                         {
                             string name = SteamPlatforms.Name(depot.Platform);
+                            string holds = string.Join(" and ", app.Depots.Select(each => Fallback(each.Platform, "depot " + each.DepotId)).Distinct());
+                            string release = $"{first.VersionDisplay} {first.BuildType}".Trim();
+                            var missing = new MissingDepot
+                            {
+                                AppId = app.AppId,
+                                DepotId = id,
+                                Platform = depot.Platform,
+                                PlatformName = name,
+                                Warning = $"This Steam build will only contain {holds}: no {name} build of {release} goes up with it, so depot {id} is not in it. " +
+                                          $"Once it is live on a branch, {name} players on that branch get no files.",
+                                Advice = $"Build {name} first, or download the version of depot {id} that Steam has and send it again with this build " +
+                                         "(\"Get it from Steam…\" on the Upload tab; Api.ListSteamBuilds, then Api.DownloadDepot)."
+                            };
                             app.Missing.Add($"{name} · depot {id}");
-                            preview.Notes.Add($"No {name} build of {first.VersionDisplay} {first.BuildType} goes up with this one, so depot {id} is not in this Steam build. " +
-                                              "Build it first to ship every platform in one Steam build, or check this build on a beta branch before setting it live.");
+                            app.MissingDepots.Add(missing);
+                            preview.Notes.Add(missing.Note);
                         }
                     }
                 }
@@ -433,7 +509,7 @@ namespace BuildUploader
                 for (int i = 0; i < depots.Count; i++)
                 {
                     EditorUtility.DisplayProgressBar("Upload to Steam", $"Staging {depots[i].Build.FolderName}", 0.2f + 0.6f * i / depots.Count);
-                    StageDirectory(depots[i].Build.FullPath, depots[i].ContentFolder, rules, ref copied);
+                    StageDirectory(depots[i].Build.FullPath, depots[i].ContentFolder, RulesFor(depots[i].Build, rules), ref copied);
                     File.WriteAllText(depots[i].DepotVdfPath, depots[i].DepotVdf, Encoding.UTF8);
                 }
 
@@ -486,6 +562,15 @@ namespace BuildUploader
             int others = plan.Builds.Count() - 1;
             return others > 0 ? $"{plan.Build.FolderName} + {others} more" : plan.Build.FolderName;
         }
+
+        private static string Fallback(string text, string fallback) => string.IsNullOrWhiteSpace(text) ? fallback : text;
+
+        /// <summary>
+        /// What of a build ships. A depot version downloaded from Steam goes up as Steam has it: the project's skipped
+        /// folders and left-out files are for builds made here, so only the tool's own folder is left out of it.
+        /// </summary>
+        private static SteamUploadRules RulesFor(SteamBuildInfo build, SteamUploadRules rules) =>
+            build is { FromSteam: true } ? new SteamUploadRules(null) : rules;
 
         private static bool SamePath(SteamBuildInfo a, SteamBuildInfo b) =>
             string.Equals(Path.GetFullPath(a.FullPath).TrimEnd('\\', '/'), Path.GetFullPath(b.FullPath).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);

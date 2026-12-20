@@ -9,7 +9,7 @@ Two big buttons sit on top of every tab: **Build** builds every profile that is 
 
 - **Build**: a batch builds every profile that is on (a development build, a demo, the release…), each into its own dated folder.
 - **Builds**: every finished build in the output folder, with its version, build type, platform, size and Steam app. **Delete, keep report** deletes a build but keeps its size report, which waits under **Kept reports** at the bottom (folded away) and stays in the **Reports** pickers. **Steamworks builds** opens the app's Builds page on Steamworks, where uploads are set live.
-- **Upload**: everything an upload will send and do, laid out before you press Upload: every platform of a version goes up together as one Steam build. SteamCMD then runs in its own window.
+- **Upload**: everything an upload will send and do, laid out before you press Upload: every platform of a version goes up together as one Steam build. SteamCMD then runs in its own window. When a platform has no build on this computer, the tab warns that its players would get no files, and **Get it from Steam…** downloads that platform's depot as Steam has it and sends it along.
 - **Reports**: **One build**, picked at the top: its upload size, key numbers and what it is made of (game content, code, engine… and textures, models, audio…) as coloured bars, then its largest files and source assets. **Compare two**: two builds picked side by side, then **Compare**: the two facing each other with the verdict, where each is heavier, their specs as paired bars, a breakdown by group and asset type, and every change, filtered to what grew, shrank, was added or removed, and saved as text.
 - **Actions**: call your own methods before and after the batch and around each build, picked like a UI Button's On Click.
 - **Settings**: SteamCMD, your Steam account, the Steam apps and their depots, the build types, what never ships, and whether the game's own Steamworks setup is ready. Once an app's App ID is in, buttons open its **Depots**, **Launch options**, **Builds** and app page on Steamworks; **All apps** opens the list of your apps.
@@ -23,6 +23,7 @@ Scripts, CI jobs and AI agents can do all of it through `BuildUploader.Api` (see
 - A Steamworks app you can upload to, and a Steam account with the *Edit App Metadata* and *Publish App Changes* permissions on it.
 - **SteamCMD**, Valve's command-line Steam client, for uploading. It is not in the package: the tool downloads it from Valve when you press **Install SteamCMD** (Settings tab) or **Download SteamCMD** (setup). See `Third-Party Notices.txt`.
 - Optional, for your game's own Steam features: **Steamworks.NET** (MIT license), which you add through Package Manager. The tool only checks for it.
+- Optional, to list an app's past Steam builds: a **Steamworks Web API key**. It is Valve's service, free of charge, and used under Valve's terms (your Steamworks agreement and the [Steam Web API Terms of Use](https://steamcommunity.com/dev/apiterms)). Everything else works without it. See **Steam build history and the Web API key**.
 - Made and tested on Unity 6. Written to compile on Unity 2021.3 and newer; Unity 6 Build Profiles are used when present.
 
 ## Installing from GitHub with Package Manager
@@ -30,7 +31,7 @@ Scripts, CI jobs and AI agents can do all of it through `BuildUploader.Api` (see
 Instead of importing the package into `Assets`, you can add it from its GitHub repository:
 
 1. Open **Window > Package Manager**, press **+**, and pick **Install package from git URL…**
-2. Paste `https://github.com/MetinEryilmaz/BuildUploaderForSteam.git?path=/Assets/BuildUploader#v1.4.2` (the part after `#` picks the version; leave it out to always get the newest).
+2. Paste `https://github.com/MetinEryilmaz/BuildUploaderForSteam.git?path=/Assets/BuildUploader#v1.5.0` (the part after `#` picks the version; leave it out to always get the newest).
 3. If the project already has `Assets/BuildUploader`, delete that folder, but move `Assets/BuildUploader/SteamCMD~` to `UserSettings/SteamBuildUploader/SteamCMD` first to keep your Steam login.
 
 A package from a git URL is read-only, so SteamCMD goes in `UserSettings/SteamBuildUploader/SteamCMD` (see **Where files go**). Your config asset, settings and builds stay as they are.
@@ -116,6 +117,42 @@ On Steam, the game, its demo and a playtest are separate apps, each with its own
 
 A config made before 1.2 is updated when it is opened: each app gets one depot for the platform its profiles build, apps entered twice with the same App ID become one app with two depots, and each profile gets a build type.
 
+## Uploading one platform and keeping the others
+
+A Steam build holds one version of each depot. If you upload only the macOS build, the new Steam build has no Windows depot, and once it is live on a branch, Windows players on that branch get no files. This happens when each platform is built on its own computer.
+
+The Upload tab warns about it: the missing depot is listed in **Depots in this upload**, a warning says whose players would get no files, and **Upload** asks before sending such a build. Scripts get the same from `Api.PreviewUpload` (`missing`) and can pass `requireAllDepots: true` to `Api.Upload`.
+
+To keep the other platform as it is on Steam:
+
+1. On the Upload tab, press **Get it from Steam…** on the missing depot.
+2. Pick a version from the list: the build each branch holds now, with its branch, Steam build ID, description, date and size. Or paste a manifest ID from the Steamworks Builds page.
+3. Tick **Delete it after the upload** if you do not want to keep the folder, and press **Download**. SteamCMD downloads the depot in its own window, with your saved login.
+4. The download appears in **Depots in this upload**. Press **Upload**: both depots go up as one Steam build.
+
+Good to know:
+
+- The download goes up exactly as Steam has it. Steam already holds those files, so it stores nothing new: the depot gets the same manifest ID again and the upload takes seconds. The rules under **What ships** do not apply to it.
+- The folder is listed on the Builds tab with a **from Steam** badge. It pairs only with the release it was downloaded for. Kept, the same version is not downloaded twice. Pick another version for the same release and that one goes up instead; the earlier folder stays until you delete it.
+- A download you cancel picks up where it stopped when you start the same version again.
+- SteamCMD prints nothing while it downloads. The Upload tab shows how much is on disk so far.
+- The download is as large as the depot (the list shows the size), and needs that much free space.
+- A macOS or Linux depot downloaded on Windows loses its executable permission, like a build uploaded from Windows does. Download and upload those depots on a Mac or Linux machine, or check the build on a beta branch first.
+- Nothing is changed on Steam until you press **Upload**.
+
+## Steam build history and the Web API key
+
+Without any key, **Get it from Steam…** lists the build each branch holds now. SteamCMD reads that with your saved login. This covers the usual case: keep what is live.
+
+For an older build, either paste the depot's manifest ID from the Steamworks Builds page, or save a **Steamworks Web API key** under **Settings > Steam build history**: the list then also holds the app's last 10 builds.
+
+- The key is Valve's and free. A Steamworks admin makes it under **Users & Permissions > Manage Groups > (your group) > Create WebAPI Key**. Using it means accepting Valve's terms: your Steamworks agreement and the [Steam Web API Terms of Use](https://steamcommunity.com/dev/apiterms).
+- **Where it is kept:** only on your computer, in the operating system's own store for secrets: Windows Credential Manager, or the macOS Keychain. On a build machine it can come from the `STEAMWORKS_WEB_API_KEY` environment variable instead. It is never written to the project, the config asset, `UserSettings`, EditorPrefs, a log or a build, so it cannot end up in version control or in your game.
+- **Where it is sent:** only to Valve's `partner.steam-api.com`, over HTTPS, in a request header, to read the build list (`ISteamApps/GetAppBuilds`). The tool changes nothing on Steam with it.
+- Only you type it in. `BuildUploader.Api` has no call that takes or returns it, so scripts and AI agents never handle it.
+- **Remove the key** deletes it from the store. A publisher key gives access to your app's data, so treat it like a password and give it only the permissions it needs.
+- The Web API code is in `Editor/WebApi`. Delete that folder to have none of it in your project; the rest of the tool works the same.
+
 ## Build types
 
 The game often needs to know what it is: the release, the demo, a playtest. Each profile has a **build type**. They come from a list on the Settings tab (Release, Demo, Playtest, Dev to begin with) or from an enum the game already has.
@@ -185,6 +222,14 @@ Order in a batch: Before batch → for each profile: Before each build → the p
 
 `steam_appid.txt` is written next to the executable so the game starts outside Steam while you test. Leave it out of uploads: shipped, it stops `SteamAPI.RestartAppIfNecessary` from relaunching the game through Steam.
 
+## Skills for AI agents
+
+The `Skills` folder holds a skill per task, as plain text: `steam-setup`, `steam-build`, `steam-upload`, `steam-missing-platform`, `steam-build-reports`, `steam-delete-builds` and `steam-build-types`. A skill tells an AI coding agent when to use the tool and which `BuildUploader.Api` calls to make, in order.
+
+**Settings > Scripts and AI agents > Install Claude Code skills** copies them into `.claude/skills` in your project folder, where Claude Code reads a project's skills. That folder is next to `Assets`, not in it, so Unity does not import the copies and nothing goes into a build. Commit it to share the skills with your team. After updating the tool, the button says **Update the skills**. Scripts: `Api.InstallSkills()`; pass `folder` for an agent that reads skills from somewhere else.
+
+`AGENTS.md` is the full API reference the skills draw on.
+
 ## Command line and CI
 
 ```csharp
@@ -215,7 +260,10 @@ Do not pass `-quit`: the batch runs across editor updates.
 | --- | --- |
 | `Editor/Window` | The window and its tabs |
 | `Editor/Build` | The batch runner, overrides, build actions, size reports |
-| `Editor/Upload` | SteamCMD install and login, staging, the app and depot scripts, the upload watcher |
+| `Editor/Upload` | SteamCMD install and login, staging, the app and depot scripts, the upload watcher, the depot versions on Steam and their download |
+| `Editor/WebApi` | Optional: the app's past builds from the Steamworks Web API, and the key's storage. Can be deleted |
+| `Editor/Skills` | Copies the skills into a project |
+| `Skills` | The skills for AI agents: a `SKILL.md` per task |
 | `Editor/Steamworks` | The checks of the game's Steamworks.NET setup, and their fixes |
 | `Editor/Config` | The config asset, per-user settings, build action data |
 | `Editor/UI` | The window's style sheet, element builders and icons |

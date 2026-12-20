@@ -112,6 +112,8 @@ namespace BuildUploader
             SteamBuildRunner.StatusChanged += OnRunnerStatus;
             SteamBuildRunner.BatchFinished += OnBatchFinished;
             SteamUploadWatcher.Finished += OnUploadFinished;
+            SteamDepotDownload.Finished += OnDownloadFinished;
+            SteamDepotVersions.Changed += OnSteamListing;
             SteamCmd.SetupFinished += OnSetupFinished;
             SteamworksSetup.Finished += OnSetupFinished;
             Undo.undoRedoPerformed += OnUndoRedo;
@@ -122,6 +124,8 @@ namespace BuildUploader
             SteamBuildRunner.StatusChanged -= OnRunnerStatus;
             SteamBuildRunner.BatchFinished -= OnBatchFinished;
             SteamUploadWatcher.Finished -= OnUploadFinished;
+            SteamDepotDownload.Finished -= OnDownloadFinished;
+            SteamDepotVersions.Changed -= OnSteamListing;
             SteamCmd.SetupFinished -= OnSetupFinished;
             SteamworksSetup.Finished -= OnSetupFinished;
             Undo.undoRedoPerformed -= OnUndoRedo;
@@ -636,7 +640,38 @@ namespace BuildUploader
             Rebuild();
         }
 
-        private void OnUploadFinished(string message, bool uploaded) => ShowStatus(message, uploaded ? Tone.Success : Tone.Error);
+        private void OnUploadFinished(string message, bool uploaded)
+        {
+            ShowStatus(message, uploaded ? Tone.Success : Tone.Error);
+            if (uploaded && context != null)
+            {
+                // A download marked for it was deleted with the upload.
+                context.RefreshBuilds();
+                Rebuild();
+            }
+        }
+
+        /// <summary>A depot version from Steam is in the builds folder, or its download failed or was cancelled.</summary>
+        private void OnDownloadFinished(string message, bool downloaded)
+        {
+            ShowStatus(message, downloaded ? Tone.Success : Tone.Error);
+            if (context == null)
+            {
+                return;
+            }
+
+            context.RefreshBuilds();
+            Rebuild();
+        }
+
+        /// <summary>Steam answered, or did not, which versions of an app's depots it holds.</summary>
+        private void OnSteamListing(uint appId)
+        {
+            if (context != null)
+            {
+                Rebuild();
+            }
+        }
 
         private void OnSetupFinished(bool ready, string message)
         {

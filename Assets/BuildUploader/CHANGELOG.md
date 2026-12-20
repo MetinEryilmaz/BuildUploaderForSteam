@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.0
+
+Uploading one platform no longer takes the others off Steam.
+
+- **Warning when a Steam build would lack a platform.** A Steam build holds one version of each depot. Uploading only the macOS build makes a Steam build with no Windows depot, and Windows players on that branch get no files. The Upload tab now says so in plain words, names the depot, and **Upload** asks before sending such a build. `Api.PreviewUpload` lists these depots under `missing`; `Api.Upload` carries the warning in `problems` and refuses with `requireAllDepots: true`.
+- **Get it from Steam…** on a missing depot lists the versions Steam holds (the build each branch has now, with branch, Steam build ID, description, date and size), downloads the one you pick with SteamCMD, and sends it again with your build as one Steam build. Steam already has those files, so nothing new is stored: the depot keeps its manifest ID and the upload takes seconds. Tick **Delete it after the upload**, or keep the folder in the builds folder. A manifest ID pasted from the Steamworks Builds page works too.
+- Downloads are listed on the Builds tab with a **from Steam** badge, pair only with the release they were downloaded for, and go up exactly as Steam has them.
+- A download you cancel picks up where it stopped when you start the same version again. SteamCMD prints nothing while it downloads, so the Upload tab and `Api.DownloadStatus()` show how much is on disk so far. Files of another version left in SteamCMD's download folder are cleared first, or set aside when the tool did not put them there.
+- **Optional: the app's last 10 Steam builds**, with a Steamworks Web API key (Valve's free service, under Valve's terms) saved under **Settings > Steam build history**. The key is kept only in Windows Credential Manager or the macOS Keychain (or read from the `STEAMWORKS_WEB_API_KEY` environment variable), never in the project, and is sent only to Valve. Everything else works without it. Its code is in `Editor/WebApi`, which can be deleted.
+- **Skills for AI agents.** The `Skills` folder holds seven Claude Code skills: `steam-setup`, `steam-build`, `steam-upload`, `steam-missing-platform`, `steam-build-reports`, `steam-delete-builds` and `steam-build-types`. **Settings > Scripts and AI agents > Install Claude Code skills** copies them into `.claude/skills` in your project; `Api.InstallSkills()` does the same.
+- New for scripts and agents: `Api.ListSteamBuilds`, `Api.DownloadDepot`, `Api.DownloadStatus`, `Api.CancelDownload`, `Api.InstallSkills`. `Api.Status()` gains `download`, `steamBuildHistory` and `skills`; `Api.ListBuilds()` marks downloads with `fromSteam`. `"latest"` means the newest build made here, never a download.
+- `AGENTS.md` documents the flow, with an example.
+
 ## 1.4.2
 
 - Fixed: the tool reported its version as 1.4.0 (in `Api.Status()` and `Api.Version`).

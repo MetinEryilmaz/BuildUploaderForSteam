@@ -2634,3 +2634,20 @@
     white-space: normal;
     margin-top: 18px;
 }
+
+/* The versions of a missing depot on Steam, under its row in the upload's depot list. */
+.sbu-picker {
+    border-left-width: 2px;
+    border-color: var(--sbu-border-strong);
+    padding: 4px 0 6px 10px;
+    margin: 0 0 8px 8px;
+}
+
+.sbu-picker .sbu-model {
+    padding: 5px 10px;
+    margin-bottom: 4px;
+}
+
+.sbu-model--version .sbu-model__meta {
+    color: var(--sbu-text-muted);
+}

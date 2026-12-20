@@ -420,6 +420,34 @@ namespace BuildUploader
             return found;
         }
 
+        /// <summary>
+        /// Deletes the depot versions downloaded from Steam that were to go once their upload had gone up; one that
+        /// was to be kept, or a build made here, is never touched. Returns a sentence for the upload's message.
+        /// </summary>
+        private static string DeleteDownloads(IEnumerable<string> buildPaths)
+        {
+            var deleted = new List<string>();
+            foreach (string path in buildPaths)
+            {
+                SteamBuildInfo build = SteamBuildInfo.TryRead(path);
+                if (build is not { FromSteam: true } || !build.Manifest.DeleteAfterUpload)
+                {
+                    continue;
+                }
+
+                if (SteamUploadService.TryDelete(build, out string error, ask: false))
+                {
+                    deleted.Add(build.FolderName);
+                }
+                else
+                {
+                    Debug.LogWarning($"[BuildUploader] {build.FolderName} was to be deleted after the upload, but could not be: {error}");
+                }
+            }
+
+            return deleted.Count == 0 ? string.Empty : $" Deleted the download{(deleted.Count > 1 ? "s" : string.Empty)} from Steam: {string.Join(", ", deleted)}.";
+        }
+
         /// <param name="exitCode">SteamCMD's exit code, or null when its window was closed before it finished.</param>
         private static void Complete(Upload upload, int? exitCode)
         {
@@ -464,6 +492,11 @@ namespace BuildUploader
                 message = upload.Preview
                     ? $"{upload.FolderName} checked as a preview for {string.Join(", ", upload.AppIds.Select(app => "app " + app))}; nothing was sent."
                     : $"{upload.FolderName} uploaded to {builds}.";
+                if (!upload.Preview)
+                {
+                    message += DeleteDownloads(upload.BuildPaths);
+                }
+
                 Debug.Log("[BuildUploader] " + message);
                 result.State = UploadState.Succeeded;
                 result.Message = message;

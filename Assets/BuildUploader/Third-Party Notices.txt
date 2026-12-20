@@ -53,6 +53,23 @@ Included: No. When you press "Add SteamManager", the tool downloads it from
           into Assets/Scripts/Steamworks.NET/SteamManager.cs in your project.
 
 
+4. Steamworks Web API (optional, a service)
+-------------------------------------------
+What:     Valve's web service for Steamworks partners. The tool can ask it for an app's last
+          Steam builds (ISteamApps/GetAppBuilds), so an older depot version can be picked under
+          "Get it from Steam" on the Upload tab.
+Owner:    Valve Corporation. Free of charge. Used under Valve's terms: your Steamworks
+          agreement and the Steam Web API Terms of Use, https://steamcommunity.com/dev/apiterms
+Included: No code of Valve's. The tool's own client for it is in Editor/WebApi, which can be
+          deleted; the rest of the tool works without it and without a key.
+Notes:    Needs a publisher Web API key, which only you type in (Settings tab). The key is kept
+          on your computer only, in Windows Credential Manager or the macOS Keychain, or read
+          from the STEAMWORKS_WEB_API_KEY environment variable. It is never written to the
+          project, the config asset, version control or a build. It is sent only to
+          partner.steam-api.com, over HTTPS, in a request header.
+More:     https://partner.steamgames.com/doc/webapi_overview/auth
+
+
 MIT License (Steamworks.NET)
 ----------------------------
 Copyright (c) 2013-2022 Riley Labrecque

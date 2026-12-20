@@ -35,6 +35,30 @@ namespace BuildUploader
 
         /// <summary>When the build was deleted and only its report kept; empty while the build is there.</summary>
         public string ReportKeptAt = string.Empty;
+
+        /// <summary>"Steam" for a depot version downloaded from Steam instead of built here; empty for a build a batch made.</summary>
+        public string Source = string.Empty;
+
+        /// <summary>For a download: the depot version (manifest ID) it is.</summary>
+        public string SteamManifestId = string.Empty;
+
+        /// <summary>For a download: the Steam build it was picked from, when known.</summary>
+        public string SteamBuildId = string.Empty;
+
+        /// <summary>For a download: the branch that build was live on when picked, when known.</summary>
+        public string SteamBranch = string.Empty;
+
+        /// <summary>For a download: that Steam build's description on Steamworks, when known.</summary>
+        public string SteamDescription = string.Empty;
+
+        /// <summary>For a download: the version of the release it was fetched to go up with. It pairs only with builds of that release.</summary>
+        public string PairVersion = string.Empty;
+
+        /// <summary>For a download: the build type of the release it was fetched to go up with.</summary>
+        public string PairBuildType = string.Empty;
+
+        /// <summary>For a download: delete its folder once an upload it was part of has gone up.</summary>
+        public bool DeleteAfterUpload;
     }
 
     /// <summary>A finished build in the output folder.</summary>
@@ -47,6 +71,9 @@ namespace BuildUploader
         public const string LegacyMetaFolderName = "BuildForSteam DONT UPLOAD";
 
         public const string ManifestFileName = "build.json";
+
+        /// <summary><see cref="SteamBuildManifest.Source"/> of a depot version downloaded from Steam.</summary>
+        public const string SteamSource = "Steam";
 
         public enum SortMode
         {
@@ -73,6 +100,15 @@ namespace BuildUploader
         public uint DepotId => Manifest.DepotId;
         public string Version => Manifest.Version ?? string.Empty;
         public string BuildType => Manifest.BuildType ?? string.Empty;
+
+        /// <summary>A depot version downloaded from Steam to go up with another platform's build, not a build made here.</summary>
+        public bool FromSteam => string.Equals(Manifest.Source, SteamSource, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>For a download, which Steam build or depot version it is, such as "Steam build 12345678"; empty for a build made here.</summary>
+        public string SteamOrigin =>
+            !FromSteam ? string.Empty
+            : !string.IsNullOrEmpty(Manifest.SteamBuildId) ? "Steam build " + Manifest.SteamBuildId
+            : "Steam depot version " + Manifest.SteamManifestId;
 
         /// <summary>Windows, macOS or Linux, from the manifest or, for older builds, from the target it was built for.</summary>
         public string Platform => !string.IsNullOrEmpty(Manifest.Platform) ? Manifest.Platform : SteamPlatforms.Name(SteamPlatforms.FromTargetName(Manifest.Target));

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -18,7 +19,7 @@ namespace BuildUploader
     public static class Api
     {
         public const string ProductName = "Build Uploader for Steam";
-        public const string Version = "1.4.2";
+        public const string Version = "1.5.0";
 
         /// <summary>Shown in the window, the setup and the docs: the tool is not Valve's, and Steam's names are Valve's trademarks.</summary>
         public const string Disclaimer =
@@ -43,7 +44,13 @@ namespace BuildUploader
                 configs = ConfigPaths(),
                 batch = Batch(),
                 upload = Uploads(),
-                steam = Setup(loaded)
+                download = Downloads(),
+                steam = Setup(loaded),
+                steamBuildHistory = SteamDepotVersions.History?.Describe() ?? "This copy of the tool has no build history source: the build each branch holds now is listed.",
+                skills = SkillInstaller.List().Select(skill => new SkillJson
+                {
+                    name = skill.Name, description = skill.Description, installed = skill.Installed, upToDate = skill.UpToDate
+                }).ToArray()
             };
 
             if (loaded == null)
@@ -442,7 +449,8 @@ namespace BuildUploader
                     depotVdf = depot.DepotVdf
                 }).ToArray(),
                 missingDepots = preview.Apps.SelectMany(app => app.Missing).ToArray(),
-                notes = preview.Notes.Distinct().ToArray(),
+                missing = preview.MissingDepots.Select(Missing).ToArray(),
+                notes = preview.Notes.Concat(preview.Infos).Distinct().ToArray(),
                 warnings = preview.Warnings.ToArray(),
                 appVdf = string.Join("\n\n", preview.Apps.Select(app => app.AppVdf))
             });
@@ -458,8 +466,9 @@ namespace BuildUploader
         /// <param name="endRunningSteamCmd">End a SteamCMD already running from the same folder instead of refusing.</param>
         /// <param name="allowPasswordPrompt">Upload even when SteamCMD keeps no login, so its window will wait for a person to type the password.</param>
         /// <param name="together">Send the app's other platforms' builds of the same version and build type with it, as one Steam build.</param>
+        /// <param name="requireAllDepots">Refuse when a depot of the app has no build in the upload, instead of uploading a Steam build that lacks a platform.</param>
         public static string Upload(string build = "latest", string config = null, string description = null, bool? previewOnly = null,
-            bool endRunningSteamCmd = false, bool allowPasswordPrompt = false, bool together = true)
+            bool endRunningSteamCmd = false, bool allowPasswordPrompt = false, bool together = true, bool requireAllDepots = false)
         {
             SteamBuildConfig loaded = LoadConfig(config);
             if (loaded == null)
@@ -470,6 +479,11 @@ namespace BuildUploader
             if (SteamBuildRunner.IsRunning)
             {
                 return Fail("A batch is building; upload once it is done.");
+            }
+
+            if (SteamDepotDownload.IsDownloading)
+            {
+                return Fail("A depot is being downloaded from Steam; upload once Api.DownloadStatus() says it is done.");
             }
 
             SteamBuildInfo info = FindBuild(loaded, build, out string error);
@@ -515,8 +529,20 @@ namespace BuildUploader
                     builds.Add(info);
                 }
 
+                List<string> missing = SteamUploadService.MissingDepots(builds, loaded).Select(each => each.Note).ToList();
+                if (requireAllDepots && missing.Count > 0)
+                {
+                    return Fail("Not uploaded: the Steam build would lack a platform (requireAllDepots). See problems.", missing);
+                }
+
                 bool started = SteamUploadService.TryUpload(builds, loaded, description, out string message, askBeforeEndingSteamCmd: false);
-                return started ? Ok(message + " Poll Api.UploadStatus() until state is not Uploading.") : Fail(message);
+                if (!started)
+                {
+                    return Fail(message);
+                }
+
+                return Ok(message + " Poll Api.UploadStatus() until state is not Uploading." +
+                          (missing.Count > 0 ? " WARNING: this Steam build lacks a platform; see problems before it is set live." : string.Empty), missing);
             }
             finally
             {
@@ -526,6 +552,239 @@ namespace BuildUploader
 
         /// <summary>The upload in progress, or how the last one ended: state Uploading, Succeeded, Failed or Unconfirmed.</summary>
         public static string UploadStatus() => ToJson(Uploads());
+
+        /// <summary>
+        /// The versions of an app's depots that Steam holds, to pick one for <see cref="DownloadDepot"/>: the build
+        /// each branch has now (asked through SteamCMD with the saved login), and the app's last 10 builds when a
+        /// Steamworks Web API key is saved on this machine. Asking takes 10 to 60 seconds: the first call, or
+        /// <paramref name="refresh"/>, starts it and returns state Fetching; call again until state is Ready or Failed.
+        /// Nothing on Steam is changed.
+        /// </summary>
+        /// <param name="app">The app's name or App ID; empty when the config has one app, or with <paramref name="depotId"/>.</param>
+        /// <param name="depotId">List only this depot's versions; 0 lists every depot's.</param>
+        /// <param name="refresh">Ask Steam again even when it already answered in this editor session.</param>
+        public static string ListSteamBuilds(string app = null, uint depotId = 0, bool refresh = false, string config = null)
+        {
+            SteamBuildConfig loaded = LoadConfig(config);
+            if (loaded == null)
+            {
+                return Fail("No config found.");
+            }
+
+            SteamApp steamApp = FindApp(loaded, app, depotId, out string error);
+            if (steamApp == null)
+            {
+                return Fail(error);
+            }
+
+            SteamDepotListing listing = SteamDepotVersions.Get(steamApp.AppId);
+            bool asked = false;
+            if (refresh || listing.State == SteamDepotListing.ListingState.None)
+            {
+                if (!SteamDepotVersions.Refresh(steamApp.AppId, out string message))
+                {
+                    // Still being asked for this app is not a failure: the answer is on its way.
+                    if (listing.State != SteamDepotListing.ListingState.Fetching)
+                    {
+                        return Fail(message);
+                    }
+                }
+                else
+                {
+                    asked = true;
+                    listing = SteamDepotVersions.Get(steamApp.AppId);
+                }
+            }
+
+            List<SteamBuildInfo> builds = SteamBuildInfo.Scan(loaded.ResolvedOutputRoot);
+            return ToJson(new SteamBuildsJson
+            {
+                ok = true,
+                app = steamApp.Name,
+                appId = steamApp.AppId,
+                state = listing.State.ToString(),
+                message = asked ? listing.Message + " Call Api.ListSteamBuilds() again in a few seconds, until state is Ready or Failed." : listing.Message,
+                fetchedAt = listing.FetchedAt,
+                source = listing.Source,
+                history = SteamDepotVersions.History?.Describe() ?? string.Empty,
+                versions = (depotId == 0 ? listing.Versions : listing.Of(depotId)).Select(version => new SteamVersionJson
+                {
+                    depotId = version.DepotId,
+                    platform = SteamPlatforms.Name(steamApp.FindDepot(version.DepotId)?.Platform),
+                    manifestId = version.ManifestId,
+                    buildId = version.BuildId,
+                    branches = version.Branches.ToArray(),
+                    description = version.Description,
+                    at = version.At,
+                    bytes = version.Bytes,
+                    size = version.Bytes > 0 ? ByteSize.FormatDecimal(version.Bytes) : string.Empty,
+                    downloadBytes = version.DownloadBytes,
+                    downloadSize = version.DownloadBytes > 0 ? ByteSize.FormatDecimal(version.DownloadBytes) : string.Empty,
+                    inConfig = steamApp.FindDepot(version.DepotId) != null,
+                    downloadedFolder = SteamDepotDownload.FindDownloaded(loaded, version.AppId, version.DepotId, version.ManifestId, builds)?.FullPath ?? string.Empty
+                }).ToArray()
+            });
+        }
+
+        /// <summary>
+        /// Downloads one version of a depot from Steam into the builds folder, so it goes up again with another
+        /// platform's build as one Steam build that holds every platform. SteamCMD does it in its own window with
+        /// the saved login. Returns once SteamCMD is open; poll <see cref="DownloadStatus"/> until state is not
+        /// Downloading. When that version is in the builds folder already, nothing is downloaded: it is only paired
+        /// with <paramref name="forBuild"/>. Nothing on Steam is changed.
+        /// </summary>
+        /// <param name="depotId">The depot to download: one of the app's depots with no build (PreviewUpload's missing).</param>
+        /// <param name="manifestId">The depot version, from <see cref="ListSteamBuilds"/> or the Steamworks Builds page. Or name it by <paramref name="buildId"/> or <paramref name="branch"/>.</param>
+        /// <param name="buildId">The Steam build to take the depot's version from, as <see cref="ListSteamBuilds"/> lists it.</param>
+        /// <param name="branch">The branch whose current version to take, as <see cref="ListSteamBuilds"/> lists it; with no version named at all, "public" (the default branch).</param>
+        /// <param name="forBuild">The build it goes up with: "latest" (the newest build made here), a profile label, a folder name or a path.</param>
+        /// <param name="keep">True keeps the downloaded folder in the builds folder; false deletes it once an upload it was part of has gone up.</param>
+        /// <param name="endRunningSteamCmd">End a SteamCMD already running from the same folder instead of refusing.</param>
+        /// <param name="allowPasswordPrompt">Download even when SteamCMD keeps no login, so its window will wait for a person to type the password.</param>
+        public static string DownloadDepot(uint depotId, string manifestId = null, string buildId = null, string branch = null, string forBuild = "latest",
+            bool keep = true, string app = null, string config = null, bool endRunningSteamCmd = false, bool allowPasswordPrompt = false)
+        {
+            SteamBuildConfig loaded = LoadConfig(config);
+            if (loaded == null)
+            {
+                return Fail("No config found.");
+            }
+
+            if (depotId == 0)
+            {
+                return Fail("Name the depot: depotId, one of PreviewUpload's missing depots.");
+            }
+
+            SteamApp steamApp = FindApp(loaded, app, depotId, out string error);
+            if (steamApp == null)
+            {
+                return Fail(error);
+            }
+
+            if (steamApp.FindDepot(depotId) == null)
+            {
+                return Fail($"Depot {depotId} is not one of {steamApp.Name}'s depots on the Settings tab. Its depots: " +
+                            string.Join(", ", steamApp.Depots.Where(depot => depot != null).Select(depot => $"{steamApp.ResolveDepotId(depot)} ({SteamPlatforms.Name(depot.Platform)})")) + ".");
+            }
+
+            SteamBuildInfo pair = FindBuild(loaded, forBuild, out error);
+            if (pair == null)
+            {
+                return Fail(error);
+            }
+
+            if (pair.AppId != steamApp.AppId)
+            {
+                return Fail($"{pair.FolderName} is a build of app {pair.AppId}, but depot {depotId} belongs to app {steamApp.AppId}. One Steam build holds one app's depots.");
+            }
+
+            if (pair.DepotId == depotId && !pair.FromSteam)
+            {
+                return Fail($"{pair.FolderName} already goes to depot {depotId}: there is nothing to download for it. Name the depot that has no build.");
+            }
+
+            SteamDepotVersion picked = null;
+            string manifest = (manifestId ?? string.Empty).Trim();
+            SteamDepotListing listing = SteamDepotVersions.Get(steamApp.AppId);
+            if (manifest.Length > 0)
+            {
+                if (!SteamDepotVersions.IsId(manifest))
+                {
+                    return Fail("manifestId is digits only, as Api.ListSteamBuilds() and the Steamworks Builds page show it.");
+                }
+
+                picked = listing.Of(depotId).FirstOrDefault(version => version.ManifestId == manifest);
+            }
+            else
+            {
+                if (listing.State != SteamDepotListing.ListingState.Ready)
+                {
+                    return Fail(listing.State == SteamDepotListing.ListingState.Fetching
+                        ? "Steam is still being asked for the app's builds: call Api.ListSteamBuilds() until state is Ready, then download."
+                        : "Ask Steam for the app's builds first: Api.ListSteamBuilds(depotId: " + depotId + "), until state is Ready. Or pass a manifestId.");
+                }
+
+                string wantedBuild = (buildId ?? string.Empty).Trim();
+                string wantedBranch = string.IsNullOrWhiteSpace(branch) ? "public" : branch.Trim();
+                if (string.Equals(wantedBranch, "default", StringComparison.OrdinalIgnoreCase))
+                {
+                    wantedBranch = "public";
+                }
+
+                picked = wantedBuild.Length > 0
+                    ? listing.Of(depotId).FirstOrDefault(version => version.BuildId == wantedBuild)
+                    : listing.Of(depotId).FirstOrDefault(version => version.Branches.Contains(wantedBranch, StringComparer.OrdinalIgnoreCase));
+                if (picked == null)
+                {
+                    return Fail((wantedBuild.Length > 0
+                                    ? $"Steam build {wantedBuild} is not among the listed versions of depot {depotId}."
+                                    : $"No listed version of depot {depotId} is live on branch \"{wantedBranch}\".") +
+                                " Api.ListSteamBuilds(depotId: " + depotId + ") lists them; a manifestId from the Steamworks Builds page works too.");
+                }
+
+                manifest = picked.ManifestId;
+            }
+
+            SteamCmd.Location steamCmd = SteamCmd.Find();
+            string account = SteamBuildUserSettings.instance.SteamUsername;
+            if (steamCmd.Success && !allowPasswordPrompt && SteamCmd.SavedLogin(steamCmd, account) == SteamCmd.LoginState.NotSaved)
+            {
+                return Fail($"SteamCMD keeps no login for \"{account}\", so its window would wait for a password. A person has to log in once: " +
+                            "Api.OpenLogin() opens SteamCMD for that. Or pass allowPasswordPrompt: true.");
+            }
+
+            var request = new DepotDownloadRequest
+            {
+                AppId = steamApp.AppId,
+                DepotId = depotId,
+                ManifestId = manifest,
+                BuildId = picked?.BuildId ?? (buildId ?? string.Empty).Trim(),
+                Branch = picked == null ? string.Empty : string.Join(", ", picked.Branches),
+                Description = picked?.Description ?? string.Empty,
+                Bytes = picked?.Bytes ?? 0,
+                PairVersion = pair.FromSteam ? pair.Manifest.PairVersion : pair.Version,
+                PairBuildType = pair.FromSteam ? pair.Manifest.PairBuildType : pair.BuildType,
+                DeleteAfterUpload = !keep
+            };
+
+            bool started = SteamDepotDownload.Start(loaded, request, out string message, endRunningSteamCmd);
+            if (!started)
+            {
+                return Fail(message);
+            }
+
+            return Ok(SteamDepotDownload.IsDownloading
+                ? message + " Poll Api.DownloadStatus() until last.state is not Downloading, then Api.PreviewUpload() and Api.Upload()."
+                : message + " Next: Api.PreviewUpload(), then Api.Upload().");
+        }
+
+        /// <summary>The depot download in progress, or how the last one ended: state Downloading, Succeeded, Failed or Cancelled.</summary>
+        public static string DownloadStatus() => ToJson(Downloads());
+
+        /// <summary>Ends the depot download in progress. What SteamCMD had fetched stays in its folder, so the same download picks up from there.</summary>
+        public static string CancelDownload() => SteamDepotDownload.Cancel(out string message) ? Ok(message) : Fail(message);
+
+        /// <summary>
+        /// Copies the tool's skills for AI coding agents (a SKILL.md per task: set up, build, upload, send a missing
+        /// platform's depot again, reports, delete builds, build types) into the project, where an agent finds them.
+        /// </summary>
+        /// <param name="folder">Where to: a path under the project folder or a full path; empty means .claude/skills, where Claude Code reads a project's skills.</param>
+        /// <param name="overwrite">Replace a skill of the same name that is there and differs; false keeps it.</param>
+        public static string InstallSkills(string folder = null, bool overwrite = true)
+        {
+            bool installed = SkillInstaller.Install(folder, overwrite, out string message, out List<string> written);
+            return ToJson(new SkillsJson
+            {
+                ok = installed,
+                message = message,
+                folder = SkillInstaller.TargetFolder(folder),
+                written = written.ToArray(),
+                skills = SkillInstaller.List(folder).Select(skill => new SkillJson
+                {
+                    name = skill.Name, description = skill.Description, installed = skill.Installed, upToDate = skill.UpToDate
+                }).ToArray()
+            });
+        }
 
         /// <summary>Sets the version the next batch stamps on Player Settings and the builds.</summary>
         public static string SetVersion(string version, string config = null)
@@ -933,7 +1192,8 @@ namespace BuildUploader
             SteamBuildInfo found = null;
             if (string.Equals(wanted, "latest", StringComparison.OrdinalIgnoreCase))
             {
-                found = builds.FirstOrDefault();
+                // The newest build made here: a depot version downloaded from Steam goes up with it, it is not the release.
+                found = builds.FirstOrDefault(build => !build.FromSteam) ?? builds.FirstOrDefault();
             }
             else if (Directory.Exists(wanted))
             {
@@ -955,6 +1215,69 @@ namespace BuildUploader
             }
 
             return found;
+        }
+
+        /// <summary>The config's app by name or App ID, by one of its depots, or the only one it has.</summary>
+        private static SteamApp FindApp(SteamBuildConfig config, string app, uint depotId, out string error)
+        {
+            error = string.Empty;
+            List<SteamApp> apps = config.Apps.Where(each => each != null && each.AppId != 0).ToList();
+            string wanted = (app ?? string.Empty).Trim();
+            SteamApp found = null;
+            if (wanted.Length > 0)
+            {
+                found = apps.FirstOrDefault(each => string.Equals(each.Name, wanted, StringComparison.OrdinalIgnoreCase)) ??
+                        apps.FirstOrDefault(each => each.AppId.ToString(CultureInfo.InvariantCulture) == wanted);
+            }
+            else if (depotId != 0)
+            {
+                found = apps.FirstOrDefault(each => each.FindDepot(depotId) != null);
+            }
+            else if (apps.Count == 1)
+            {
+                found = apps[0];
+            }
+
+            if (found == null)
+            {
+                string names = string.Join(", ", apps.Select(each => $"{each.Name} ({each.AppId})"));
+                error = apps.Count == 0 ? "The config has no app with an App ID: set it on the Settings tab."
+                    : wanted.Length > 0 ? $"No app \"{wanted}\" in the config. Apps: {names}."
+                    : depotId != 0 ? $"No app in the config has depot {depotId}. Apps: {names}. Add the depot on the Settings tab."
+                    : $"The config has several apps: pass app (a name or App ID). Apps: {names}.";
+            }
+
+            return found;
+        }
+
+        private static MissingDepotJson Missing(SteamUploadService.MissingDepot missing) => new()
+        {
+            appId = missing.AppId,
+            depotId = missing.DepotId,
+            platform = missing.PlatformName,
+            warning = missing.Warning,
+            advice = missing.Advice
+        };
+
+        private static DownloadJson Downloads()
+        {
+            DepotDownloadResult last = SteamDepotDownload.LastResult;
+            return new DownloadJson
+            {
+                downloading = SteamDepotDownload.IsDownloading,
+                hasLast = last != null,
+                last = last == null ? new DownloadLastJson() : new DownloadLastJson
+                {
+                    state = last.State.ToString(),
+                    appId = last.AppId,
+                    depotId = last.DepotId,
+                    manifestId = last.ManifestId,
+                    folder = last.Folder,
+                    message = last.Message,
+                    progress = last.Progress,
+                    at = last.At
+                }
+            };
         }
 
         private static List<SteamBuildInfo> SortedBuilds(SteamBuildConfig config)
@@ -1076,7 +1399,14 @@ namespace BuildUploader
             valid = build.IsValid,
             problem = build.ValidationMessage,
             reportOnly = build.IsReportOnly,
-            reportKeptAt = build.Manifest.ReportKeptAt
+            reportKeptAt = build.Manifest.ReportKeptAt,
+            fromSteam = build.FromSteam,
+            steamManifestId = build.Manifest.SteamManifestId ?? string.Empty,
+            steamBuildId = build.Manifest.SteamBuildId ?? string.Empty,
+            steamBranch = build.Manifest.SteamBranch ?? string.Empty,
+            pairVersion = build.Manifest.PairVersion ?? string.Empty,
+            pairBuildType = build.Manifest.PairBuildType ?? string.Empty,
+            deleteAfterUpload = build.Manifest.DeleteAfterUpload
         };
 
         private static IEnumerable<string> NextSteps(SteamBuildConfig config, SetupJson steam, List<SteamBuildInfo> builds)
@@ -1090,6 +1420,11 @@ namespace BuildUploader
             if (SteamUploadWatcher.IsWatching)
             {
                 yield return "An upload is running: poll Api.UploadStatus() until state is not Uploading.";
+            }
+
+            if (SteamDepotDownload.IsDownloading)
+            {
+                yield return "A depot is downloading from Steam: poll Api.DownloadStatus() until last.state is not Downloading.";
             }
 
             if (config.Apps.Count == 0 || config.Apps.All(app => app == null || app.AppId == 0))
@@ -1289,9 +1624,94 @@ namespace BuildUploader
             public string[] actionProblems = Array.Empty<string>();
             public BatchJson batch;
             public UploadJson upload;
+            public DownloadJson download;
+            public string steamBuildHistory = string.Empty;
+            public SkillJson[] skills = Array.Empty<SkillJson>();
             public int builds;
             public string latestBuild = string.Empty;
             public string[] nextSteps = Array.Empty<string>();
+        }
+
+        [Serializable]
+        private sealed class SkillsJson
+        {
+            public bool ok;
+            public string message;
+            public string folder;
+            public string[] written;
+            public SkillJson[] skills;
+        }
+
+        [Serializable]
+        private sealed class SkillJson
+        {
+            public string name;
+            public string description;
+            public bool installed;
+            public bool upToDate;
+        }
+
+        [Serializable]
+        private sealed class DownloadJson
+        {
+            public bool downloading;
+            public bool hasLast;
+            public DownloadLastJson last;
+        }
+
+        [Serializable]
+        private sealed class DownloadLastJson
+        {
+            public string state = string.Empty;
+            public uint appId;
+            public uint depotId;
+            public string manifestId = string.Empty;
+            public string folder = string.Empty;
+            public string message = string.Empty;
+            public string progress = string.Empty;
+            public string at = string.Empty;
+        }
+
+        [Serializable]
+        private sealed class SteamBuildsJson
+        {
+            public bool ok;
+            public string app;
+            public uint appId;
+            public string state;
+            public string message;
+            public string fetchedAt;
+            public string source;
+            public string history;
+            public SteamVersionJson[] versions;
+        }
+
+        [Serializable]
+        private sealed class SteamVersionJson
+        {
+            public uint depotId;
+            public string platform;
+            public string manifestId;
+            public string buildId;
+            public string[] branches;
+            public string description;
+            public string at;
+            public long bytes;
+            public string size;
+            public long downloadBytes;
+            public string downloadSize;
+            public bool inConfig;
+            public string downloadedFolder;
+        }
+
+        [Serializable]
+        private sealed class MissingDepotJson
+        {
+            public uint appId;
+            public uint depotId;
+            public string platform;
+            public string warning;
+            public string advice;
         }
 
         [Serializable]
@@ -1403,6 +1823,13 @@ namespace BuildUploader
             public string problem;
             public bool reportOnly;
             public string reportKeptAt;
+            public bool fromSteam;
+            public string steamManifestId;
+            public string steamBuildId;
+            public string steamBranch;
+            public string pairVersion;
+            public string pairBuildType;
+            public bool deleteAfterUpload;
         }
 
         [Serializable]
@@ -1424,6 +1851,7 @@ namespace BuildUploader
             public long leftOutBytes;
             public DepotJson[] depots;
             public string[] missingDepots;
+            public MissingDepotJson[] missing;
             public string[] notes;
             public string[] warnings;
             public string appVdf;
@@ -1482,7 +1910,8 @@ namespace BuildUploader
         private const string HelpText = @"# Build Uploader for Steam: API for scripts and agents
 
 Namespace BuildUploader, static class Api (editor only). Every call returns JSON, never opens a dialog,
-and returns at once. Building and uploading carry on in the editor: poll Status() / UploadStatus().
+and returns at once. Building, uploading and downloading carry on in the editor: poll Status() / UploadStatus() /
+DownloadStatus().
 Config arguments take an asset path or name; leave them out to use the project's config.
 
 ## Look
@@ -1490,8 +1919,9 @@ Config arguments take an asset path or name; leave them out to use the project's
                                setup, batch, last upload, nextSteps. Read nextSteps first.
 - Api.ListConfigs()            config assets in the project.
 - Api.ListBuilds()             finished builds, newest first, and keptReports: deleted builds whose report was kept.
-- Api.PreviewUpload(""latest"")  what an upload would send (depots, missingDepots, notes), and what blocks it
-                               (canUpload, blocker).
+- Api.PreviewUpload(""latest"")  what an upload would send (depots, notes), what blocks it (canUpload, blocker), and
+                               missing: the app's depots that no build goes to, each with a warning. Read it before
+                               every upload.
 
 ## Build
 - Api.Build()                  builds the profiles that are on. A profile's warnings (Status().profiles[].warnings)
@@ -1506,7 +1936,8 @@ Config arguments take an asset path or name; leave them out to use the project's
 
 ## Upload (Windows or macOS editor)
 - Api.Upload(""latest"", description: ""what changed"")  a build: ""latest"", a profile label, a folder name or a path.
-    options: previewOnly: true (check without sending), endRunningSteamCmd: true, allowPasswordPrompt: true.
+    options: previewOnly: true (check without sending), endRunningSteamCmd: true, allowPasswordPrompt: true,
+    requireAllDepots: true (refuse when a depot of the app has no build in the upload).
 - An app has a depot per platform. Upload sends the build together with the same app's newest builds of the same
   version and build type for its other depots: one Steam build for Windows, macOS and Linux. together: false sends
   that build alone. A demo or playtest with its own App ID is another app and another upload.
@@ -1518,6 +1949,38 @@ Config arguments take an asset path or name; leave them out to use the project's
   and the SteamPipe logs are kept in the build's ""SteamBuildUploader DONT UPLOAD/upload logs"" folder.
 - An upload is not live until it is set live: on a beta branch by the app's Set live branch, or by a person on the
   Steamworks builds page for the default branch.
+
+## One platform now, the others from Steam
+A Steam build holds one version of every depot. Upload only the macOS build and the Steam build has no Windows depot:
+once it is live on a branch, Windows players on that branch get no files. PreviewUpload lists such depots under missing,
+Upload still uploads (its answer carries the warning in problems) unless requireAllDepots is true. To keep the other
+platform, download the version of its depot that Steam already has and send it again with the build:
+- Api.ListSteamBuilds(depotId: 481)  the versions of the app's depots on Steam: the build each branch holds now
+                               (SteamCMD, with the saved login, no window), plus the app's last 10 builds when the person
+                               saved a Steamworks Web API key on the Settings tab. Asking takes 10 to 60 seconds: the
+                               first call (or refresh: true) starts it and returns state Fetching; call again every
+                               5 seconds until state is Ready or Failed. versions[]: depotId, platform, manifestId,
+                               buildId, branches (""public"" is the default branch), description, at, size.
+- Api.DownloadDepot(depotId: 481, manifestId: ""<id>"", forBuild: ""latest"", keep: false)
+                               downloads that depot version into the builds folder with SteamCMD, in its own window.
+                               Instead of manifestId: buildId: ""<Steam build>"" or branch: ""public"", from the list.
+                               forBuild is the build it goes up with. keep: false deletes the folder once the upload
+                               has gone up; true keeps it in the builds folder. ASK THE PERSON FIRST which version, and
+                               keep or delete: a depot can be several GB. If that version is in the builds folder
+                               already, nothing is downloaded.
+- Poll Api.DownloadStatus() until last.state is Succeeded, Failed or Cancelled (last.progress: SteamCMD's last line and how much is on disk so far; SteamCMD prints nothing while it downloads).
+  Api.CancelDownload() stops it; the same download later picks up where it stopped.
+- Then Api.PreviewUpload(""latest""): missing is empty and depots lists both. Api.Upload(""latest"", requireAllDepots: true).
+- The download is listed by ListBuilds with fromSteam: true. It pairs only with the release it was fetched for
+  (forBuild's version and build type), goes up as Steam has it (the project's left-out files and skipped folders do not
+  apply to it), and Steam stores nothing new for it: identical files get the same manifest ID again.
+- Without a Web API key only the builds that are live on a branch are listed. For an older one, the person copies the
+  depot's manifest ID from the Steamworks Builds page and you pass it as manifestId.
+- The Web API key is optional and typed only by the person, on the Settings tab. It is kept in the system's own store
+  for secrets (Windows Credential Manager, macOS Keychain) or read from the STEAMWORKS_WEB_API_KEY environment
+  variable, never in the project. No Api call takes it: never ask for it in chat.
+- A macOS or Linux depot downloaded on Windows loses its executable permission, and so does the copy sent again. Do
+  this for those depots on a Mac or Linux machine, or test the build on a beta branch before it goes to players.
 
 ## Reports
 - Api.BuildReport(""latest"")    one build's size: upload, files by group (game content, code, engine, plugins…),
@@ -1578,6 +2041,13 @@ Config arguments take an asset path or name; leave them out to use the project's
 - Api.FixSteamworks(""get-steammanager"") downloads SteamManager.cs from GitHub: ask the person first. Poll
                                SteamworksStatus() until busy is false.
 
+## Skills for AI agents
+- The package's Skills folder holds a SKILL.md per task: steam-setup, steam-build, steam-upload,
+  steam-missing-platform, steam-build-reports, steam-delete-builds, steam-build-types.
+- Api.InstallSkills()          copies them into .claude/skills in the project folder, where Claude Code reads a
+                               project's skills. folder: another place (under the project folder, or a full path);
+                               overwrite: false keeps a skill that is already there. Status().skills lists them.
+
 ## Calling it
 - Unity MCP ""run C#"" tools or `unity command script eval`: return Api.Status(); etc.
 - Command line: Unity -batchmode -projectPath <p> -executeMethod <your static method that calls Api.Build> (no -quit;
@@ -1587,8 +2057,10 @@ Config arguments take an asset path or name; leave them out to use the project's
 - Read nextSteps in Api.Status() before acting.
 - Never ask a person for their Steam password, and never type it anywhere. Only SteamCMD's own window gets it.
 - An upload goes to Steam for the app's team to see: ask the person before Api.Upload unless they asked for it.
+- Never upload a Steam build that lacks a platform without the person saying so: read PreviewUpload's missing first.
 - Builds take minutes. Poll every 20 to 60 seconds.
 
-Status values: steam.login is Saved, NotSaved or Unknown. Upload last.state is Uploading, Succeeded, Failed or Unconfirmed.";
+Status values: steam.login is Saved, NotSaved or Unknown. Upload last.state is Uploading, Succeeded, Failed or Unconfirmed.
+Download last.state is Downloading, Succeeded, Failed or Cancelled. ListSteamBuilds state is None, Fetching, Ready or Failed.";
     }
 }

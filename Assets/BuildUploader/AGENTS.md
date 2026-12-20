@@ -1,7 +1,8 @@
 # Build Uploader for Steam: API for scripts and agents
 
 Namespace BuildUploader, static class Api (editor only). Every call returns JSON, never opens a dialog,
-and returns at once. Building and uploading carry on in the editor: poll Status() / UploadStatus().
+and returns at once. Building, uploading and downloading carry on in the editor: poll Status() / UploadStatus() /
+DownloadStatus().
 Config arguments take an asset path or name; leave them out to use the project's config.
 
 ## Look
@@ -9,8 +10,9 @@ Config arguments take an asset path or name; leave them out to use the project's
                                setup, batch, last upload, nextSteps. Read nextSteps first.
 - Api.ListConfigs()            config assets in the project.
 - Api.ListBuilds()             finished builds, newest first, and keptReports: deleted builds whose report was kept.
-- Api.PreviewUpload("latest")  what an upload would send (depots, missingDepots, notes), and what blocks it
-                               (canUpload, blocker).
+- Api.PreviewUpload("latest")  what an upload would send (depots, notes), what blocks it (canUpload, blocker), and
+                               missing: the app's depots that no build goes to, each with a warning. Read it before
+                               every upload.
 
 ## Build
 - Api.Build()                  builds the profiles that are on. A profile's warnings (Status().profiles[].warnings)
@@ -25,7 +27,8 @@ Config arguments take an asset path or name; leave them out to use the project's
 
 ## Upload (Windows or macOS editor)
 - Api.Upload("latest", description: "what changed")  a build: "latest", a profile label, a folder name or a path.
-    options: previewOnly: true (check without sending), endRunningSteamCmd: true, allowPasswordPrompt: true.
+    options: previewOnly: true (check without sending), endRunningSteamCmd: true, allowPasswordPrompt: true,
+    requireAllDepots: true (refuse when a depot of the app has no build in the upload).
 - An app has a depot per platform. Upload sends the build together with the same app's newest builds of the same
   version and build type for its other depots: one Steam build for Windows, macOS and Linux. together: false sends
   that build alone. A demo or playtest with its own App ID is another app and another upload.
@@ -37,6 +40,38 @@ Config arguments take an asset path or name; leave them out to use the project's
   and the SteamPipe logs are kept in the build's "SteamBuildUploader DONT UPLOAD/upload logs" folder.
 - An upload is not live until it is set live: on a beta branch by the app's Set live branch, or by a person on the
   Steamworks builds page for the default branch.
+
+## One platform now, the others from Steam
+A Steam build holds one version of every depot. Upload only the macOS build and the Steam build has no Windows depot:
+once it is live on a branch, Windows players on that branch get no files. PreviewUpload lists such depots under missing,
+Upload still uploads (its answer carries the warning in problems) unless requireAllDepots is true. To keep the other
+platform, download the version of its depot that Steam already has and send it again with the build:
+- Api.ListSteamBuilds(depotId: 481)  the versions of the app's depots on Steam: the build each branch holds now
+                               (SteamCMD, with the saved login, no window), plus the app's last 10 builds when the person
+                               saved a Steamworks Web API key on the Settings tab. Asking takes 10 to 60 seconds: the
+                               first call (or refresh: true) starts it and returns state Fetching; call again every
+                               5 seconds until state is Ready or Failed. versions[]: depotId, platform, manifestId,
+                               buildId, branches ("public" is the default branch), description, at, size.
+- Api.DownloadDepot(depotId: 481, manifestId: "<id>", forBuild: "latest", keep: false)
+                               downloads that depot version into the builds folder with SteamCMD, in its own window.
+                               Instead of manifestId: buildId: "<Steam build>" or branch: "public", from the list.
+                               forBuild is the build it goes up with. keep: false deletes the folder once the upload
+                               has gone up; true keeps it in the builds folder. ASK THE PERSON FIRST which version, and
+                               keep or delete: a depot can be several GB. If that version is in the builds folder
+                               already, nothing is downloaded.
+- Poll Api.DownloadStatus() until last.state is Succeeded, Failed or Cancelled (last.progress: SteamCMD's last line and how much is on disk so far; SteamCMD prints nothing while it downloads).
+  Api.CancelDownload() stops it; the same download later picks up where it stopped.
+- Then Api.PreviewUpload("latest"): missing is empty and depots lists both. Api.Upload("latest", requireAllDepots: true).
+- The download is listed by ListBuilds with fromSteam: true. It pairs only with the release it was fetched for
+  (forBuild's version and build type), goes up as Steam has it (the project's left-out files and skipped folders do not
+  apply to it), and Steam stores nothing new for it: identical files get the same manifest ID again.
+- Without a Web API key only the builds that are live on a branch are listed. For an older one, the person copies the
+  depot's manifest ID from the Steamworks Builds page and you pass it as manifestId.
+- The Web API key is optional and typed only by the person, on the Settings tab. It is kept in the system's own store
+  for secrets (Windows Credential Manager, macOS Keychain) or read from the STEAMWORKS_WEB_API_KEY environment
+  variable, never in the project. No Api call takes it: never ask for it in chat.
+- A macOS or Linux depot downloaded on Windows loses its executable permission, and so does the copy sent again. Do
+  this for those depots on a Mac or Linux machine, or test the build on a beta branch before it goes to players.
 
 ## Reports
 - Api.BuildReport("latest")    one build's size: upload, files by group (game content, code, engine, plugins…),
@@ -97,6 +132,13 @@ Config arguments take an asset path or name; leave them out to use the project's
 - Api.FixSteamworks("get-steammanager") downloads SteamManager.cs from GitHub: ask the person first. Poll
                                SteamworksStatus() until busy is false.
 
+## Skills for AI agents
+- The package's Skills folder holds a SKILL.md per task: steam-setup, steam-build, steam-upload,
+  steam-missing-platform, steam-build-reports, steam-delete-builds, steam-build-types.
+- Api.InstallSkills()          copies them into .claude/skills in the project folder, where Claude Code reads a
+                               project's skills. folder: another place (under the project folder, or a full path);
+                               overwrite: false keeps a skill that is already there. Status().skills lists them.
+
 ## Calling it
 - Unity MCP "run C#" tools or `unity command script eval`: return Api.Status(); etc.
 - Command line: Unity -batchmode -projectPath <p> -executeMethod <your static method that calls Api.Build> (no -quit;
@@ -106,9 +148,11 @@ Config arguments take an asset path or name; leave them out to use the project's
 - Read nextSteps in Api.Status() before acting.
 - Never ask a person for their Steam password, and never type it anywhere. Only SteamCMD's own window gets it.
 - An upload goes to Steam for the app's team to see: ask the person before Api.Upload unless they asked for it.
+- Never upload a Steam build that lacks a platform without the person saying so: read PreviewUpload's missing first.
 - Builds take minutes. Poll every 20 to 60 seconds.
 
 Status values: steam.login is Saved, NotSaved or Unknown. Upload last.state is Uploading, Succeeded, Failed or Unconfirmed.
+Download last.state is Downloading, Succeeded, Failed or Cancelled. ListSteamBuilds state is None, Fetching, Ready or Failed.
 
 ## Example: build the release and upload it
 
@@ -128,4 +172,24 @@ return BuildUploader.Api.Upload("Release", description: "0.4.0: new level");
 
 // 5. Repeat until upload.last.state is Succeeded, Failed or Unconfirmed
 return BuildUploader.Api.UploadStatus();
+```
+
+## Example: upload the macOS build and keep Windows as it is on Steam
+
+```csharp
+// 1. What would go up? "missing" lists the depots with no build (here the Windows depot, 481)
+return BuildUploader.Api.PreviewUpload("Release Mac");
+
+// 2. Which versions of that depot does Steam hold? Repeat every 5 seconds until state is Ready
+return BuildUploader.Api.ListSteamBuilds(depotId: 481);
+
+// 3. Ask the person which version, and whether to keep the folder. Then download it
+return BuildUploader.Api.DownloadDepot(depotId: 481, branch: "public", forBuild: "Release Mac", keep: false);
+
+// 4. Repeat until last.state is Succeeded
+return BuildUploader.Api.DownloadStatus();
+
+// 5. Both depots are in the preview now; send them as one Steam build
+return BuildUploader.Api.PreviewUpload("Release Mac");
+return BuildUploader.Api.Upload("Release Mac", description: "0.4.1: macOS fix", requireAllDepots: true);
 ```

@@ -13,9 +13,9 @@ Build your Unity game for every platform and upload it to Steam from one editor 
 1. In Unity, open **Window > Package Manager**, press **+** and pick **Install package from git URL…**
 2. Paste:
    ```
-   https://github.com/MetinEryilmaz/BuildUploaderForSteam.git?path=/Assets/BuildUploader#v1.4.2
+   https://github.com/MetinEryilmaz/BuildUploaderForSteam.git?path=/Assets/BuildUploader#v1.5.0
    ```
-   The `#v1.4.2` pins the version. To update later, install the same URL with a newer tag from [Releases](../../releases).
+   The `#v1.5.0` pins the version. To update later, install the same URL with a newer tag from [Releases](../../releases).
 3. Open **Tools > Build Uploader for Steam**. A short setup connects SteamCMD and your Steam account.
 
 **Or as a .unitypackage:** download `BuildUploaderForSteam-<version>.unitypackage` from [Releases](../../releases) and import it with **Assets > Import Package > Custom Package…**
@@ -26,6 +26,7 @@ Installed from a git URL, the package is read-only, so SteamCMD and its login go
 
 - **Profiles:** build your release, demo, playtest or development builds in one batch, each into its own folder. It uses Unity 6 Build Profiles when you have them.
 - **One-click upload:** every platform of a version goes up as one Steam build, so they can all go live on the same branch. The Upload tab shows every file before anything is sent.
+- **No platform left behind:** built only the Mac version today? The tool warns that Windows players would get no files, downloads the Windows depot as Steam has it, and sends both as one Steam build.
 - **Never ships what it shouldn't:** Burst and IL2CPP debug folders, `.pdb` files and `steam_appid.txt` stay out of your depots.
 - **Size reports:** see what each build is made of, and compare two builds to find what grew.
 - **Build types and `BuildInfo.cs`:** your game knows its build type, App ID and version without a recompile.
@@ -34,6 +35,7 @@ Installed from a git URL, the package is read-only, so SteamCMD and its login go
 - **Team-ready:** the config is an asset you commit; each teammate only sets up SteamCMD and their own login.
 - **Steamworks shortcuts:** buttons that open your app's Depots, Launch options and Builds pages.
 - **API:** `BuildUploader.Api` for scripts, CI jobs and AI agents, with an `AGENTS.md` guide.
+- **Skills for AI agents:** seven Claude Code skills (set up, build, upload, reports and more), installed into your project with one button.
 
 | Build | Size report | Compare two builds |
 | --- | --- | --- |
@@ -46,6 +48,7 @@ Installed from a git URL, the package is read-only, so SteamCMD and its login go
 - **SteamCMD**, Valve's free command-line Steam client. It is not included; the tool offers to download it from Valve.
 - A Steamworks partner account with upload rights for your app.
 - Your Steam password and Steam Guard code are typed only into SteamCMD's own terminal. The tool never asks for, sees or stores them.
+- Optional: a Steamworks Web API key, to list an app's past Steam builds. It is Valve's free service, used under Valve's terms ([Steam Web API Terms of Use](https://steamcommunity.com/dev/apiterms)). The key stays in your system's credential store, never in the project. Everything else works without it.
 
 ## Documentation
 

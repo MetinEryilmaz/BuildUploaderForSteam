@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -58,6 +59,12 @@ namespace BuildUploader
             moreRight.Add(Fold("settings.shipping", BuildShipping()));
             moreRight.Add(Fold("settings.everybuild", BuildEveryBuild()));
             page.Add(Fold("settings.agents", BuildAgents()));
+            // Only there when the tool has a build history source (the Steamworks Web API add-on).
+            VisualElement history = SteamDepotVersions.History?.SettingsCard((message, good) => Context.Report(message, good ? Tone.Success : Tone.Error));
+            if (history != null)
+            {
+                page.Add(Fold("settings.history", history));
+            }
 
             page.Add(Buttons(
                 WindowStyle.Button("Select config asset", () =>
@@ -356,6 +363,33 @@ namespace BuildUploader
                     EditorGUIUtility.systemCopyBuffer = Api.Status();
                     Context.Report("Copied Api.Status() to the clipboard", Tone.Success);
                 })));
+
+            List<SkillInstaller.Skill> skills = SkillInstaller.List();
+            if (skills.Count > 0)
+            {
+                int current = skills.Count(skill => skill.UpToDate);
+                int old = skills.Count(skill => skill.Installed && !skill.UpToDate);
+                card.Add(Line("Claude Code skills", out _,
+                    current == skills.Count ? $"All {skills.Count} are in {SkillInstaller.DefaultFolder}."
+                    : old > 0 ? $"{current} of {skills.Count} are current in {SkillInstaller.DefaultFolder}; {old} are from an older version."
+                    : current == 0 ? $"Not in this project yet ({skills.Count} skills)."
+                    : $"{current} of {skills.Count} are in {SkillInstaller.DefaultFolder}."));
+                card.Add(Buttons(
+                    Small(current == skills.Count ? "Skills installed" : old > 0 ? "Update the skills" : "Install Claude Code skills", () =>
+                    {
+                        bool done = SkillInstaller.Install(null, true, out string message, out _);
+                        Context.Report(message, done ? Tone.Success : Tone.Error);
+                        Context.RequestRebuild();
+                    }, $"Copies {skills.Count} skill folders into {SkillInstaller.DefaultFolder} in the project folder: {string.Join(", ", skills.Select(skill => skill.Name))}. " +
+                       "A skill tells an AI agent when to use the tool and which calls to make."),
+                    Small("Show the skills", () => EditorUtility.RevealInFinder(Directory.Exists(SkillInstaller.TargetFolder()) && current + old > 0
+                        ? SkillInstaller.TargetFolder()
+                        : SkillInstaller.SourceFolder))));
+                card.Add(WindowStyle.CardMeta(
+                    "Skills are plain text files: one per task (set up, build, upload, send a missing platform's depot again, reports, delete builds, build types). " +
+                    "Installing writes them next to your project's Assets folder, not into it, so nothing of them goes into a build. Commit them to share them with your team."));
+            }
+
             return card;
         }
 
