@@ -534,10 +534,11 @@ namespace BuildUploader
 
                 string log = steamCmd.LogPath;
                 long logOffset = File.Exists(log) ? new FileInfo(log).Length : 0;
+                long otherLogOffset = SteamUploadWatcher.LogLength(steamCmd.OtherLogPath);
                 Debug.Log($"[BuildUploader] Opening SteamCMD on {string.Join(", ", appScripts)}");
                 SteamCmd.OpenInWindow(script, steamCmd.Folder, "SteamCMD upload", "auto");
                 SteamUploadWatcher.Watch(title, plan.Builds.Select(build => build.FullPath).ToList(), plan.Apps.Select(app => app.AppId).ToList(),
-                    steamCmd, staging, done, logOffset, config.PreviewUploads);
+                    steamCmd, staging, done, logOffset, config.PreviewUploads, otherLogOffset);
             }
             catch (Exception exception)
             {

@@ -114,6 +114,8 @@ namespace BuildUploader
             public string DoneFile = string.Empty;
             public string LogFile = string.Empty;
             public long LogOffset;
+            public string OtherLogFile = string.Empty;
+            public long OtherLogOffset;
             public string SteamCmdPath = string.Empty;
             public string SteamCmdFolder = string.Empty;
             public string DataFolder = string.Empty;
@@ -273,6 +275,7 @@ namespace BuildUploader
                 Target = SteamPlatforms.TargetFor(depot.Platform)?.ToString() ?? string.Empty,
                 OutputRoot = outputRoot,
                 LogFile = steamCmd.LogPath,
+                OtherLogFile = steamCmd.OtherLogPath,
                 SteamCmdPath = steamCmd.SteamCmdPath,
                 SteamCmdFolder = steamCmd.Folder,
                 DataFolder = steamCmd.DataFolder,
@@ -296,6 +299,7 @@ namespace BuildUploader
                     new UTF8Encoding(false));
                 PrepareContent(job);
                 job.LogOffset = File.Exists(job.LogFile) ? new FileInfo(job.LogFile).Length : 0;
+                job.OtherLogOffset = SteamUploadWatcher.LogLength(job.OtherLogFile);
                 SteamCmd.OpenInWindow(job.Script, steamCmd.Folder, "SteamCMD download", "auto");
             }
             catch (Exception exception)
@@ -472,7 +476,7 @@ namespace BuildUploader
                 changed = true;
             }
 
-            string log = SteamUploadWatcher.ReadNewLog(job.LogFile, job.LogOffset);
+            string log = SteamUploadWatcher.ReadNewLog(job.LogFile, job.LogOffset, job.OtherLogFile, job.OtherLogOffset);
             string progress = Progress(job, LastLine(log), now);
             if (progress != job.Progress)
             {
@@ -615,9 +619,10 @@ namespace BuildUploader
 
             EditorApplication.delayCall += () =>
             {
-                if (EditorUtility.DisplayDialog("Download from Steam: failed", message, "Show SteamCMD log", "OK") && File.Exists(job.LogFile))
+                if (EditorUtility.DisplayDialog("Download from Steam: failed", message, "Show SteamCMD log", "OK") &&
+                    SteamUploadWatcher.NewestLog(job.LogFile, job.OtherLogFile) is { Length: > 0 } shown)
                 {
-                    EditorUtility.RevealInFinder(job.LogFile);
+                    EditorUtility.RevealInFinder(shown);
                 }
             };
         }

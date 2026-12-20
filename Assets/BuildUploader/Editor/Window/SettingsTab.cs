@@ -94,7 +94,7 @@ namespace BuildUploader
             loginStatus.text = !steamCmd.Success ? "Set up SteamCMD first."
                 : !account ? "Set the Steam account first."
                 : login == SteamCmd.LoginState.Saved ? $"SteamCMD keeps a login for {settings.SteamUsername}; uploads will not ask for the password."
-                : login == SteamCmd.LoginState.NotSaved ? "No saved login yet. Log in once; SteamCMD asks for the password and Steam Guard code in its own window."
+                : login == SteamCmd.LoginState.NotSaved ? "No saved login. Log in once; SteamCMD asks for the password and Steam Guard code in its own window." + SteamCmd.LoginClearedHint
                 : "Could not tell whether a login is saved.";
 
             bool ready = steamCmd.Success && account;
@@ -171,7 +171,7 @@ namespace BuildUploader
                     : $"The tool keeps SteamCMD in its own {SteamCmd.BuiltInFolderName} folder: Unity does not import it, nothing of it goes into your game, " +
                       "and a .gitignore there keeps it and its saved login out of version control. Each project has its own and logs in once; share it to log in once for all of them. ") +
                 "SteamCMD updates itself whenever it runs." +
-                (SteamCmd.IsMac ? " On macOS it runs in Terminal and keeps its login in ~/Library/Application Support/Steam." : string.Empty)));
+                (SteamCmd.IsMac ? " On macOS it runs in Terminal and keeps its login in ~/Library/Application Support/Steam, which it shares with the Steam app." : string.Empty)));
             if (!SteamCmd.IsSupportedHost)
             {
                 card.Add(WindowStyle.Callout(Tone.Info, "Uploading needs Windows or macOS", SteamCmd.UnsupportedHostMessage));

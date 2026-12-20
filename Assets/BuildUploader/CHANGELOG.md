@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1
+
+macOS fixes, found on a real upload from a Mac.
+
+- Fixed (macOS): the tool read the Steam app's console log, not SteamCMD's. SteamCMD writes its log beside `steamcmd.sh`; the tool looked in `~/Library/Application Support/Steam/logs`, which is the Steam app's when it is installed. **Get it from Steam…** and `Api.ListSteamBuilds` read that log, so on such a Mac they would not have seen SteamCMD's lines. Uploads were still confirmed, from SteamPipe's own log.
+- macOS: when no login is saved, the tool now says why that can happen. SteamCMD shares its settings file with the Steam app on a Mac, and opening the Steam app may clear SteamCMD's saved login. The next upload then needs the password and Steam Guard code again.
+- The saved-login check looks in both folders SteamCMD uses on macOS and matches section names in any letter case.
+
 ## 1.5.0
 
 Uploading one platform no longer takes the others off Steam.

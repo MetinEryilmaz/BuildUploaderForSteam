@@ -19,7 +19,7 @@ namespace BuildUploader
     public static class Api
     {
         public const string ProductName = "Build Uploader for Steam";
-        public const string Version = "1.5.0";
+        public const string Version = "1.5.1";
 
         /// <summary>Shown in the window, the setup and the docs: the tool is not Valve's, and Steam's names are Valve's trademarks.</summary>
         public const string Disclaimer =
@@ -506,7 +506,7 @@ namespace BuildUploader
             string account = SteamBuildUserSettings.instance.SteamUsername;
             if (!allowPasswordPrompt && SteamCmd.SavedLogin(steamCmd, account) == SteamCmd.LoginState.NotSaved)
             {
-                return Fail($"SteamCMD keeps no login for \"{account}\", so its window would wait for a password. A person has to log in once: " +
+                return Fail($"SteamCMD keeps no login for \"{account}\", so its window would wait for a password.{SteamCmd.LoginClearedHint} A person has to log in once: " +
                             "Api.OpenLogin() opens SteamCMD for that. Or pass allowPasswordPrompt: true.");
             }
 
@@ -729,7 +729,7 @@ namespace BuildUploader
             string account = SteamBuildUserSettings.instance.SteamUsername;
             if (steamCmd.Success && !allowPasswordPrompt && SteamCmd.SavedLogin(steamCmd, account) == SteamCmd.LoginState.NotSaved)
             {
-                return Fail($"SteamCMD keeps no login for \"{account}\", so its window would wait for a password. A person has to log in once: " +
+                return Fail($"SteamCMD keeps no login for \"{account}\", so its window would wait for a password.{SteamCmd.LoginClearedHint} A person has to log in once: " +
                             "Api.OpenLogin() opens SteamCMD for that. Or pass allowPasswordPrompt: true.");
             }
 
@@ -1448,7 +1448,7 @@ namespace BuildUploader
             }
             else if (steam.login == SteamCmd.LoginState.NotSaved.ToString())
             {
-                yield return "A person has to log in to SteamCMD once (password and Steam Guard): Api.OpenLogin().";
+                yield return "A person has to log in to SteamCMD once (password and Steam Guard): Api.OpenLogin()." + SteamCmd.LoginClearedHint;
             }
 
             foreach (SteamworksItem item in SteamworksSetup.Check(config).Items.Where(item => item.State == SteamworksState.Problem && item.Fix.Length > 0))
@@ -2060,7 +2060,7 @@ platform, download the version of its depot that Steam already has and send it a
 - Never upload a Steam build that lacks a platform without the person saying so: read PreviewUpload's missing first.
 - Builds take minutes. Poll every 20 to 60 seconds.
 
-Status values: steam.login is Saved, NotSaved or Unknown. Upload last.state is Uploading, Succeeded, Failed or Unconfirmed.
+Status values: steam.login is Saved, NotSaved or Unknown (on a Mac, opening the Steam app may clear a saved login). Upload last.state is Uploading, Succeeded, Failed or Unconfirmed.
 Download last.state is Downloading, Succeeded, Failed or Cancelled. ListSteamBuilds state is None, Fetching, Ready or Failed.";
     }
 }

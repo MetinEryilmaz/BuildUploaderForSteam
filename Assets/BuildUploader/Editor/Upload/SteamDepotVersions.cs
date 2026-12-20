@@ -137,6 +137,8 @@ namespace BuildUploader
             public uint AppId;
             public string LogFile = string.Empty;
             public long LogOffset;
+            public string OtherLogFile = string.Empty;
+            public long OtherLogOffset;
             public string SteamCmdPath = string.Empty;
             public string SteamCmdFolder = string.Empty;
             public string Username = string.Empty;
@@ -204,7 +206,7 @@ namespace BuildUploader
 
             if (SteamCmd.SavedLogin(steamCmd, username) == SteamCmd.LoginState.NotSaved)
             {
-                message = $"SteamCMD keeps no login for \"{username.Trim()}\": log in once on the Settings tab first.";
+                message = $"SteamCMD keeps no login for \"{username.Trim()}\": log in once on the Settings tab first.{SteamCmd.LoginClearedHint}";
                 return false;
             }
 
@@ -218,6 +220,7 @@ namespace BuildUploader
             {
                 AppId = appId,
                 LogFile = steamCmd.LogPath,
+                OtherLogFile = steamCmd.OtherLogPath,
                 SteamCmdPath = steamCmd.SteamCmdPath,
                 SteamCmdFolder = steamCmd.Folder,
                 Username = username.Trim(),
@@ -247,6 +250,7 @@ namespace BuildUploader
             try
             {
                 fetch.LogOffset = File.Exists(fetch.LogFile) ? new FileInfo(fetch.LogFile).Length : 0;
+                fetch.OtherLogOffset = SteamUploadWatcher.LogLength(fetch.OtherLogFile);
                 fetch.StartedAt = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
                 fetch.QuietSince = string.Empty;
                 string arguments = Arguments(fetch.Username, fetch.AppId);
@@ -296,7 +300,7 @@ namespace BuildUploader
                 return;
             }
 
-            string log = SteamUploadWatcher.ReadNewLog(fetch.LogFile, fetch.LogOffset);
+            string log = SteamUploadWatcher.ReadNewLog(fetch.LogFile, fetch.LogOffset, fetch.OtherLogFile, fetch.OtherLogOffset);
             List<SteamDepotVersion> versions = ParseAppInfo(log, fetch.AppId, out bool complete);
             if (complete)
             {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using UnityEditor;
@@ -63,7 +64,7 @@ namespace BuildUploader
 
         /// <summary>The machine-wide switch (EditorPrefs) for one SteamCMD shared by every project. Off unless the user turns it on.</summary>
         private const string SharedKey = "SteamBuildUploader.ShareSteamCmd";
-        private static (string Path, DateTime Written, string User, LoginState State) loginCache;
+        private static readonly Dictionary<string, (DateTime Written, string User, LoginState State)> LoginCache = new();
 
         // A download in progress.
         private static UnityWebRequest request;
@@ -98,13 +99,50 @@ namespace BuildUploader
             public bool Installed => SteamCmdPath.Length > 0 && File.Exists(SteamCmdPath);
 
             /// <summary>
-            /// Where SteamCMD keeps its login (config/config.vdf) and logs. On Windows that is its own folder. On
-            /// macOS it is ~/Library/Application Support/Steam, unless SteamCMD made a config folder of its own.
+            /// Where SteamCMD keeps its login (config/config.vdf). On Windows that is its own folder. On macOS it is
+            /// ~/Library/Application Support/Steam, which it shares with the Steam app, unless SteamCMD made a config
+            /// folder of its own.
             /// </summary>
             public string DataFolder => Folder.Length == 0 || !IsMac || Directory.Exists(Path.Combine(Folder, "config")) ? Folder : MacDataFolder;
 
-            /// <summary>SteamCMD's own log of everything it printed; uploads are read back from it.</summary>
-            public string LogPath => DataFolder.Length == 0 ? string.Empty : Path.Combine(DataFolder, "logs", "console_log.txt");
+            /// <summary>
+            /// Every folder SteamCMD may keep its login and log in: its own, and on macOS also
+            /// ~/Library/Application Support/Steam. On a Mac it logs beside steamcmd.sh and keeps its login in the
+            /// other, so the login is looked for in both.
+            /// </summary>
+            internal IEnumerable<string> DataFolders
+            {
+                get
+                {
+                    if (Folder.Length == 0)
+                    {
+                        yield break;
+                    }
+
+                    yield return Folder;
+                    if (IsMac && !string.Equals(Path.GetFullPath(Folder).TrimEnd('/'), Path.GetFullPath(MacDataFolder).TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+                    {
+                        yield return MacDataFolder;
+                    }
+                }
+            }
+
+            /// <summary>
+            /// SteamCMD's own log of everything it printed; uploads and downloads are read back from it. It is beside
+            /// steamcmd, on macOS too: the console_log.txt in ~/Library/Application Support/Steam is the Steam app's.
+            /// </summary>
+            public string LogPath => Folder.Length == 0 ? string.Empty : Path.Combine(Folder, "logs", "console_log.txt");
+
+            /// <summary>On macOS, the log in SteamCMD's other folder, read only when <see cref="LogPath"/> stays empty; empty elsewhere.</summary>
+            public string OtherLogPath
+            {
+                get
+                {
+                    string log = LogPath;
+                    return DataFolders.Select(folder => Path.Combine(folder, "logs", "console_log.txt"))
+                        .FirstOrDefault(other => !string.Equals(other, log, StringComparison.OrdinalIgnoreCase)) ?? string.Empty;
+                }
+            }
         }
 
         /// <summary>Where SteamCMD on macOS keeps its login and logs.</summary>
@@ -121,6 +159,14 @@ namespace BuildUploader
                 return Path.Combine(home ?? string.Empty, "Library", "Application Support", "Steam");
             }
         }
+
+        /// <summary>
+        /// For messages that say no login is saved. On macOS SteamCMD shares its settings file with the Steam app,
+        /// and a login SteamCMD saved has been seen gone after the Steam app was opened. Empty on other systems.
+        /// </summary>
+        public static string LoginClearedHint => IsMac
+            ? " If the Steam app was opened since the last upload, it may have cleared SteamCMD's saved login: on a Mac the two share one settings file."
+            : string.Empty;
 
         /// <summary>Says how an install ended: whether SteamCMD is ready, and a line for the user.</summary>
         public static event Action<bool, string> SetupFinished;
@@ -180,7 +226,7 @@ namespace BuildUploader
             if (!share)
             {
                 EditorPrefs.SetBool(SharedKey, false);
-                loginCache = default;
+                LoginCache.Clear();
                 message = File.Exists(Path.Combine(BuiltInFolder, ExeName))
                     ? "Each project uses its own SteamCMD again."
                     : "Each project uses its own SteamCMD again. This one has none yet: install SteamCMD, then log in once.";
@@ -210,7 +256,7 @@ namespace BuildUploader
             }
 
             EditorPrefs.SetBool(SharedKey, true);
-            loginCache = default;
+            LoginCache.Clear();
             message = moved ? $"Moved this project's SteamCMD, with its login, to {SharedFolder}. Every project on this machine uses it now."
                 : File.Exists(shared) ? $"Using the shared SteamCMD in {SharedFolder}, with its login, for every project on this machine."
                 : $"Every project on this machine will use the SteamCMD in {SharedFolder}. Install SteamCMD to put it there, then log in once.";
@@ -462,7 +508,7 @@ namespace BuildUploader
                 return false;
             }
 
-            loginCache = default;
+            LoginCache.Clear();
             message = $"SteamCMD opened to log {username.Trim()} in{(IsMac ? " in Terminal" : string.Empty)}. Type the password and Steam Guard code there.";
             return true;
         }
@@ -510,7 +556,24 @@ namespace BuildUploader
                 return LoginState.Unknown;
             }
 
-            string path = Path.Combine(location.DataFolder, "config", "config.vdf");
+            string user = (username ?? string.Empty).Trim();
+            bool unknown = false;
+            foreach (string folder in location.DataFolders)
+            {
+                LoginState state = SavedLoginIn(Path.Combine(folder, "config", "config.vdf"), user);
+                if (state == LoginState.Saved)
+                {
+                    return LoginState.Saved;
+                }
+
+                unknown |= state == LoginState.Unknown;
+            }
+
+            return unknown ? LoginState.Unknown : LoginState.NotSaved;
+        }
+
+        private static LoginState SavedLoginIn(string path, string user)
+        {
             try
             {
                 if (!File.Exists(path))
@@ -519,23 +582,32 @@ namespace BuildUploader
                 }
 
                 DateTime written = File.GetLastWriteTimeUtc(path);
-                string user = (username ?? string.Empty).Trim();
-                if (loginCache.Path == path && loginCache.Written == written && loginCache.User == user)
+                if (LoginCache.TryGetValue(path, out (DateTime Written, string User, LoginState State) cached) && cached.Written == written && cached.User == user)
                 {
-                    return loginCache.State;
+                    return cached.State;
                 }
 
-                string text = File.ReadAllText(path);
-                bool hasToken = Block(text, "ConnectCache").IndexOf('"') >= 0;
-                bool hasAccount = user.Length == 0 || Block(text, "Accounts").IndexOf("\"" + user + "\"", StringComparison.OrdinalIgnoreCase) >= 0;
-                LoginState state = hasToken && hasAccount ? LoginState.Saved : LoginState.NotSaved;
-                loginCache = (path, written, user, state);
+                LoginState state = HasLogin(File.ReadAllText(path), user) ? LoginState.Saved : LoginState.NotSaved;
+                LoginCache[path] = (written, user, state);
                 return state;
             }
             catch (Exception)
             {
                 return LoginState.Unknown;
             }
+        }
+
+        /// <summary>
+        /// Whether a config.vdf holds a login token and the account. On macOS the file is shared with the Steam app,
+        /// which writes sections of its own: every section with the name counts, and names match in any case, as
+        /// they do for Steam.
+        /// </summary>
+        internal static bool HasLogin(string vdf, string user)
+        {
+            bool hasToken = Blocks(vdf, "ConnectCache").Any(block => block.IndexOf('"') >= 0);
+            bool hasAccount = string.IsNullOrEmpty(user) ||
+                              Blocks(vdf, "Accounts").Any(block => block.IndexOf("\"" + user + "\"", StringComparison.OrdinalIgnoreCase) >= 0);
+            return hasToken && hasAccount;
         }
 
         /// <summary>
@@ -752,7 +824,7 @@ namespace BuildUploader
             }
 
             progressId = -1;
-            loginCache = default;
+            LoginCache.Clear();
             if (ready)
             {
                 Debug.Log("[BuildUploader] " + message);
@@ -766,29 +838,38 @@ namespace BuildUploader
         }
 
         /// <summary>The text between the braces that follow <c>"name"</c> in a VDF file, or empty.</summary>
-        private static string Block(string vdf, string name)
+        /// <summary>The text inside every <c>"name" { ... }</c> section of a VDF file, wherever it sits.</summary>
+        private static IEnumerable<string> Blocks(string vdf, string name)
         {
-            int key = vdf.IndexOf("\"" + name + "\"", StringComparison.Ordinal);
-            int open = key < 0 ? -1 : vdf.IndexOf('{', key);
-            if (open < 0)
+            string key = "\"" + name + "\"";
+            for (int at = vdf.IndexOf(key, StringComparison.OrdinalIgnoreCase); at >= 0; at = vdf.IndexOf(key, at + key.Length, StringComparison.OrdinalIgnoreCase))
             {
-                return string.Empty;
-            }
-
-            int depth = 0;
-            for (int i = open; i < vdf.Length; i++)
-            {
-                if (vdf[i] == '{')
+                // A section's brace comes right after its name; anything else there makes this a plain value.
+                int open = at + key.Length;
+                while (open < vdf.Length && char.IsWhiteSpace(vdf[open]))
                 {
-                    depth++;
+                    open++;
                 }
-                else if (vdf[i] == '}' && --depth == 0)
+
+                if (open >= vdf.Length || vdf[open] != '{')
                 {
-                    return vdf.Substring(open + 1, i - open - 1);
+                    continue;
+                }
+
+                int depth = 0;
+                for (int i = open; i < vdf.Length; i++)
+                {
+                    if (vdf[i] == '{')
+                    {
+                        depth++;
+                    }
+                    else if (vdf[i] == '}' && --depth == 0)
+                    {
+                        yield return vdf.Substring(open + 1, i - open - 1);
+                        break;
+                    }
                 }
             }
-
-            return string.Empty;
         }
 
         private static void Extract(string zip, string destination)

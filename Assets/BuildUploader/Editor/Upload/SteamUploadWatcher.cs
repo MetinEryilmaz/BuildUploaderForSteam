@@ -57,6 +57,10 @@ namespace BuildUploader
             public string DoneFile;
             public string LogFile;
             public long LogOffset;
+
+            /// <summary>On macOS, the log in SteamCMD's other folder, read as well.</summary>
+            public string OtherLogFile;
+            public long OtherLogOffset;
             public string SteamCmdPath;
             public double StartedAt;
             public bool Preview;
@@ -99,7 +103,7 @@ namespace BuildUploader
         /// <param name="title">What the upload is called in messages, such as the first build's folder name.</param>
         /// <param name="buildPaths">The builds that go up; each keeps the upload's logs.</param>
         /// <param name="appIds">The app builds SteamCMD runs, one per app.</param>
-        internal static void Watch(string title, List<string> buildPaths, List<uint> appIds, SteamCmd.Location steamCmd, string stagingFolder, string doneFile, long logOffset, bool preview)
+        internal static void Watch(string title, List<string> buildPaths, List<uint> appIds, SteamCmd.Location steamCmd, string stagingFolder, string doneFile, long logOffset, bool preview, long otherLogOffset = 0)
         {
             var upload = new Upload
             {
@@ -110,6 +114,8 @@ namespace BuildUploader
                 DoneFile = doneFile,
                 LogFile = steamCmd.LogPath,
                 LogOffset = logOffset,
+                OtherLogFile = steamCmd.OtherLogPath,
+                OtherLogOffset = otherLogOffset,
                 SteamCmdPath = steamCmd.SteamCmdPath,
                 StartedAt = EditorApplication.timeSinceStartup,
                 Preview = preview
@@ -336,7 +342,7 @@ namespace BuildUploader
                 changed = true;
             }
 
-            long length = FileLength(upload.LogFile);
+            long length = FileLength(upload.LogFile) + FileLength(upload.OtherLogFile);
             if (length != upload.SeenLength)
             {
                 upload.SeenLength = length;
@@ -378,7 +384,7 @@ namespace BuildUploader
             }
 
             var finished = new HashSet<uint>();
-            foreach (Match success in Success.Matches(ReadNewLog(upload.LogFile, upload.LogOffset)))
+            foreach (Match success in Success.Matches(ReadNewLog(upload.LogFile, upload.LogOffset, upload.OtherLogFile, upload.OtherLogOffset)))
             {
                 if (uint.TryParse(success.Groups["app"].Value, out uint app))
                 {
@@ -459,7 +465,7 @@ namespace BuildUploader
                 Debug.Log($"[BuildUploader] Ended {ended} SteamCMD process(es) left running after the upload.");
             }
 
-            string log = ReadNewLog(upload.LogFile, upload.LogOffset);
+            string log = ReadNewLog(upload.LogFile, upload.LogOffset, upload.OtherLogFile, upload.OtherLogOffset);
             string steamPipe = SteamPipeLogs(upload.StagingFolder);
             CleanUp(upload);
             var buildIds = new Dictionary<uint, string>();
@@ -546,9 +552,9 @@ namespace BuildUploader
                     {
                         OpenBuildsPages(upload.AppIds);
                     }
-                    else if (picked == 2 && File.Exists(upload.LogFile))
+                    else if (picked == 2 && NewestLog(upload.LogFile, upload.OtherLogFile) is { Length: > 0 } shown)
                     {
-                        EditorUtility.RevealInFinder(upload.LogFile);
+                        EditorUtility.RevealInFinder(shown);
                     }
                 };
                 return;
@@ -580,9 +586,9 @@ namespace BuildUploader
             {
                 int picked = EditorUtility.DisplayDialogComplex("Upload to Steam: failed", $"{upload.FolderName} did not upload.\n\n{reason}",
                     "Show SteamCMD log", "OK", BuildsPageButton(upload.AppIds));
-                if (picked == 0 && File.Exists(upload.LogFile))
+                if (picked == 0 && NewestLog(upload.LogFile, upload.OtherLogFile) is { Length: > 0 } shown)
                 {
-                    EditorUtility.RevealInFinder(upload.LogFile);
+                    EditorUtility.RevealInFinder(shown);
                 }
                 else if (picked == 2)
                 {
@@ -699,6 +705,30 @@ namespace BuildUploader
             string previous = Path.Combine(Path.GetDirectoryName(path) ?? string.Empty,
                 Path.GetFileNameWithoutExtension(path) + ".previous" + Path.GetExtension(path));
             return ReadFrom(previous, FileLength(previous) >= offset ? offset : 0) + "\n" + ReadFrom(path, 0);
+        }
+
+        /// <summary>
+        /// The same, and on macOS from the log in SteamCMD's other folder when its own log has nothing new. That
+        /// other log is the Steam app's when the app is installed, so it is never mixed in with SteamCMD's own.
+        /// </summary>
+        internal static string ReadNewLog(string path, long offset, string otherPath, long otherOffset)
+        {
+            string log = ReadNewLog(path, offset);
+            return log.Trim().Length > 0 || string.IsNullOrEmpty(otherPath) ? log : ReadNewLog(otherPath, otherOffset);
+        }
+
+        /// <summary>A log's length now: where to read from once SteamCMD has run.</summary>
+        internal static long LogLength(string path) => FileLength(path);
+
+        /// <summary>Of SteamCMD's two possible logs, the one written last; empty when neither exists.</summary>
+        internal static string NewestLog(string path, string otherPath)
+        {
+            bool has = !string.IsNullOrEmpty(path) && File.Exists(path);
+            bool hasOther = !string.IsNullOrEmpty(otherPath) && File.Exists(otherPath);
+            return has && hasOther ? File.GetLastWriteTimeUtc(otherPath) > File.GetLastWriteTimeUtc(path) ? otherPath : path
+                : has ? path
+                : hasOther ? otherPath
+                : string.Empty;
         }
 
         private static long FileLength(string path)

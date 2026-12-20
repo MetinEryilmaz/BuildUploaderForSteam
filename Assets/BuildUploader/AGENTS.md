@@ -151,7 +151,7 @@ platform, download the version of its depot that Steam already has and send it a
 - Never upload a Steam build that lacks a platform without the person saying so: read PreviewUpload's missing first.
 - Builds take minutes. Poll every 20 to 60 seconds.
 
-Status values: steam.login is Saved, NotSaved or Unknown. Upload last.state is Uploading, Succeeded, Failed or Unconfirmed.
+Status values: steam.login is Saved, NotSaved or Unknown (on a Mac, opening the Steam app may clear a saved login). Upload last.state is Uploading, Succeeded, Failed or Unconfirmed.
 Download last.state is Downloading, Succeeded, Failed or Cancelled. ListSteamBuilds state is None, Fetching, Ready or Failed.
 
 ## Example: build the release and upload it
