@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.1
+
+An upload or download whose SteamCMD never started now says so, and the tool gets it started when it can.
+
+- **Fixed: an upload could fail with "The SteamCMD window was closed before the upload finished" though no window had run and nothing was sent.** When the `SteamUploaderTemp` folder of an earlier upload could not be deleted at first, the tool kept trying for a minute. An upload started while it was still trying had its own files deleted by that leftover try, script included, before SteamCMD's window could run it.
+- SteamCMD's window is opened a second time when it has not run its script after 15 seconds. Windows hands a new console window to its terminal app, and now and then that takes long or does not happen. Only one of the two windows can run SteamCMD: the script takes a mark when it begins, and a window that does not get the mark ends at once.
+- **"SteamCMD never started" is its own message**, for uploads and downloads. It says whether the script was gone or the window never ran it, what Windows said if it said anything, and that nothing was sent, so the same upload can be started again. Before, this was reported as a closed window.
+- When the tool gives up on a window, it takes the script's mark itself, so a window that opens later cannot start an upload no one is watching.
+- SteamCMD gets its 30 seconds to appear from the moment its script begins, not from when the window was asked for.
+- Starting an upload while Steam is still being asked for its builds now gives up that question. Before, the question could start a second SteamCMD beside the upload's, and end the upload's SteamCMD when its own time ran out.
+- Scripts and agents: `Api.UploadStatus()` gains `last.neverStarted`. True means SteamCMD never ran and `Api.Upload` can be called again.
+
 ## 1.6.0
 
 One platform's upload can keep the other platforms without downloading anything: Steam merges a build with the one a branch had when it is set live there.

@@ -1,6 +1,6 @@
 {
   "name": "com.metineryilmaz.builduploader",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "displayName": "Build Uploader for Steam",
   "description": "Build your Unity game for every platform and upload it to Steam from one editor window: SteamCMD setup, depots, one-click uploads, size reports, build actions, a Steamworks check and an API for CI and AI agents. Open it with Tools > Build Uploader for Steam.",
   "unity": "2021.3",

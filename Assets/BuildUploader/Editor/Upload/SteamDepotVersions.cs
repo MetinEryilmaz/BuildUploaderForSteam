@@ -536,6 +536,26 @@ namespace BuildUploader
             return merged;
         }
 
+        /// <summary>
+        /// Gives up a question to Steam that is still in flight, when an upload takes SteamCMD. Left alone it would
+        /// start its own SteamCMD beside the upload's, and end every SteamCMD when its own time ran out.
+        /// </summary>
+        internal static void Interrupt(string why)
+        {
+            string json = SessionState.GetString(FetchKey, string.Empty);
+            if (json.Length == 0)
+            {
+                return;
+            }
+
+            SessionState.EraseString(FetchKey);
+            Fetch fetch = JsonUtility.FromJson<Fetch>(json);
+            if (fetch != null && fetch.AppId != 0)
+            {
+                Fail(fetch.AppId, why);
+            }
+        }
+
         private static void Fail(uint appId, string message)
         {
             SteamDepotListing listing = Get(appId);

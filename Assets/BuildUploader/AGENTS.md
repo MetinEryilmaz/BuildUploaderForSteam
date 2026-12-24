@@ -42,6 +42,8 @@ Config arguments take an asset path or name; leave them out to use the project's
   Unconfirmed: SteamCMD ended without an error but named no build, so a person checks the app's Steamworks Builds page).
   last.setLive is the branch each app's build went live on. last.mayBeMerged true: the build ID can be a build Steam
   merged from the upload and the branch's earlier build (see the next section).
+  last.neverStarted true, with state Failed: SteamCMD never ran (its window did not open, or its script was gone).
+  Nothing was sent to Steam, so call Api.Upload again.
 - The upload is staged in a SteamUploaderTemp folder next to the build's folder; it is deleted when SteamCMD is done
   and the SteamPipe logs are kept in the build's "SteamBuildUploader DONT UPLOAD/upload logs" folder.
 - An upload is not live until it is set live: on a beta branch by the app's Set live branch or the branch argument,

@@ -611,6 +611,9 @@ namespace BuildUploader
                 SteamUploadWatcher.EndSteamCmd(steamCmd.SteamCmdPath);
             }
 
+            // A question to Steam still in flight would start its own SteamCMD beside the upload's.
+            SteamDepotVersions.Interrupt("An upload started before Steam answered. Ask again when the upload is done.");
+
             var rules = new SteamUploadRules(config);
             string staging = plan.StagingFolder;
             string title = Title(plan);
@@ -657,11 +660,11 @@ namespace BuildUploader
                 long logOffset = File.Exists(log) ? new FileInfo(log).Length : 0;
                 long otherLogOffset = SteamUploadWatcher.LogLength(steamCmd.OtherLogPath);
                 Debug.Log($"[BuildUploader] Opening SteamCMD on {string.Join(", ", appScripts)}");
-                SteamCmd.OpenInWindow(script, steamCmd.Folder, "SteamCMD upload", "auto");
+                string launchNote = SteamCmd.OpenInWindow(script, steamCmd.Folder, "SteamCMD upload", "auto");
                 SteamUploadWatcher.Watch(title, plan.Builds.Select(build => build.FullPath).ToList(), plan.Apps.Select(app => app.AppId).ToList(),
                     steamCmd, staging, done, logOffset, config.PreviewUploads, otherLogOffset,
                     plan.Apps.Select(app => app.SetLive).ToList(),
-                    plan.Apps.Where(app => app.MissingDepots.Count > 0).Select(app => app.AppId).ToList());
+                    plan.Apps.Where(app => app.MissingDepots.Count > 0).Select(app => app.AppId).ToList(), script, launchNote);
             }
             catch (Exception exception)
             {
@@ -961,7 +964,9 @@ namespace BuildUploader
         {
             string arguments = SteamCmdArguments(appScripts, username).Replace("%", "%%");
             string safeTitle = Regex.Replace(title, @"[%&|<>^""]", "_");
+            // The first step takes the start mark (SteamUploadWatcher.StartedMarkOf); a window that does not get it ends.
             return "@echo off\r\n" +
+                   "mkdir \"%~dpn0.started\" 2>nul || exit /b 0\r\n" +
                    $"title SteamCMD upload - {safeTitle}\r\n" +
                    $"cd /d \"{steamCmd.Folder.Replace("%", "%%")}\"\r\n" +
                    $".\\{SteamCmd.ExeName} {arguments}\r\n" +
@@ -987,7 +992,9 @@ namespace BuildUploader
             string builds = string.Concat(appScripts.Select(script => "+run_app_build " + SteamCmd.ShellQuote(script) + " "));
             string done = SteamCmd.ShellQuote(doneFile);
             string pending = SteamCmd.ShellQuote(doneFile + ".tmp");
+            string started = SteamCmd.ShellQuote(SteamUploadWatcher.StartedMarkOf(doneFile));
             return "#!/bin/bash\n" +
+                   $"mkdir {started} 2>/dev/null || exit 0\n" +
                    $"printf '\\033]0;%s\\007' {SteamCmd.ShellQuote("SteamCMD upload - " + safeTitle)}\n" +
                    $"cd {SteamCmd.ShellQuote(steamCmd.Folder)} || {{ echo 1 > {pending}; mv -f {pending} {done}; exit 1; }}\n" +
                    $"{SteamCmd.ShellQuote(steamCmd.SteamCmdPath)} {login}{builds}+quit\n" +

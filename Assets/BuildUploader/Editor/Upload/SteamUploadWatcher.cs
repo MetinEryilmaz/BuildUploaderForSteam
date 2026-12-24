@@ -28,6 +28,10 @@ namespace BuildUploader
         private const double PollSeconds = 1d;
         /// <summary>SteamCMD updates itself and restarts on launch; it is only taken as closed once it has had time to.</summary>
         private const double StartupGraceSeconds = 30d;
+        /// <summary>How long SteamCMD's window may take to run its script before a second window is opened on it.</summary>
+        internal const double ReopenSeconds = 15d;
+        /// <summary>How long after the second window the script may still begin; after that SteamCMD is taken as never started.</summary>
+        internal const double NeverStartedSeconds = 45d;
         /// <summary>How long no SteamCMD may be seen before the upload counts as over: a restart leaves a short gap.</summary>
         private const double GoneSeconds = 5d;
         /// <summary>How long SteamCMD's log may stand still, with a SteamCMD still running, before the watcher stops waiting.</summary>
@@ -83,6 +87,19 @@ namespace BuildUploader
 
             /// <summary>Since when no SteamCMD has been seen running; 0 while one is.</summary>
             public double QuietSince;
+
+            /// <summary>The script SteamCMD's window runs, and the mark it takes when it begins (<see cref="StartedMarkOf"/>). Empty for an upload an older version started.</summary>
+            public string Script = string.Empty;
+            public string StartedMark = string.Empty;
+
+            /// <summary>When the script was seen to have begun; 0 until then.</summary>
+            public double ScriptStartedAt;
+
+            /// <summary>When a second window was opened because the script had not begun; 0 when none was.</summary>
+            public double ReopenedAt;
+
+            /// <summary>What Windows said when a window could not be started; empty when it said nothing.</summary>
+            public string LaunchNote = string.Empty;
         }
 
         static SteamUploadWatcher()
@@ -109,8 +126,10 @@ namespace BuildUploader
         /// <param name="title">What the upload is called in messages, such as the first build's folder name.</param>
         /// <param name="buildPaths">The builds that go up; each keeps the upload's logs.</param>
         /// <param name="appIds">The app builds SteamCMD runs, one per app.</param>
+        /// <param name="script">The script SteamCMD's window runs; it takes its start mark when it begins.</param>
+        /// <param name="launchNote">What <see cref="SteamCmd.OpenInWindow"/> returned.</param>
         internal static void Watch(string title, List<string> buildPaths, List<uint> appIds, SteamCmd.Location steamCmd, string stagingFolder, string doneFile, long logOffset, bool preview, long otherLogOffset = 0,
-            List<string> setLive = null, List<uint> lacking = null)
+            List<string> setLive = null, List<uint> lacking = null, string script = null, string launchNote = null)
         {
             var upload = new Upload
             {
@@ -127,8 +146,13 @@ namespace BuildUploader
                 Lacking = lacking ?? new List<uint>(),
                 SteamCmdPath = steamCmd.SteamCmdPath,
                 StartedAt = EditorApplication.timeSinceStartup,
-                Preview = preview
+                Preview = preview,
+                Script = script ?? string.Empty,
+                StartedMark = string.IsNullOrEmpty(script) ? string.Empty : StartedMarkOf(script),
+                LaunchNote = launchNote ?? string.Empty
             };
+            // A delete still owed to an earlier upload is for the same path: it would take this upload's files.
+            pendingDeletes.RemoveAll(pending => SamePath(pending.Folder, stagingFolder));
             SessionState.SetString(SessionKey, JsonUtility.ToJson(upload));
             Record(new UploadResult
             {
@@ -371,8 +395,58 @@ namespace BuildUploader
                 changed = true;
             }
 
+            bool started = upload.ScriptStartedAt > 0d || string.IsNullOrEmpty(upload.StartedMark);
+            if (!started && (upload.Ended || ScriptStarted(upload.StartedMark)))
+            {
+                upload.ScriptStartedAt = now;
+                started = true;
+                changed = true;
+            }
+
+            if (!started)
+            {
+                // The window has not run the script. Windows hands a new console to its terminal app, which now and
+                // then takes long or drops it. A second window is safe: only one of them can take the start mark.
+                if (upload.ReopenedAt == 0d)
+                {
+                    if (now - upload.StartedAt > ReopenSeconds)
+                    {
+                        if (!File.Exists(upload.Script))
+                        {
+                            Complete(upload, null, true);
+                            return;
+                        }
+
+                        upload.ReopenedAt = now;
+                        Reopen(upload);
+                        changed = true;
+                    }
+                }
+                else if (now - upload.ReopenedAt > NeverStartedSeconds)
+                {
+                    if (ShutOut(upload.StartedMark))
+                    {
+                        Complete(upload, null, true);
+                        return;
+                    }
+
+                    // It began this very moment.
+                    upload.ScriptStartedAt = now;
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    SessionState.SetString(SessionKey, JsonUtility.ToJson(upload));
+                }
+
+                return;
+            }
+
+            // SteamCMD gets its time to appear from when the script began, not from when the window was asked for.
+            double since = upload.ScriptStartedAt > 0d ? upload.ScriptStartedAt : upload.StartedAt;
             bool gone = !running && now - upload.QuietSince >= GoneSeconds;
-            if (upload.Ended ? gone || now - upload.ChangedAt > StalledSeconds : gone && now - upload.StartedAt > StartupGraceSeconds)
+            if (upload.Ended ? gone || now - upload.ChangedAt > StalledSeconds : gone && now - since > StartupGraceSeconds)
             {
                 Complete(upload, upload.Ended ? upload.ExitCode : null);
                 return;
@@ -381,6 +455,115 @@ namespace BuildUploader
             if (changed)
             {
                 SessionState.SetString(SessionKey, JsonUtility.ToJson(upload));
+            }
+        }
+
+        /// <summary>Opens a second window on the upload's script, which the first one has not run.</summary>
+        private static void Reopen(Upload upload)
+        {
+            Debug.LogWarning($"[BuildUploader] SteamCMD's window has not run the upload's script after {ReopenSeconds:0} seconds; opening it again.");
+            try
+            {
+                string note = SteamCmd.OpenInWindow(upload.Script, Path.GetDirectoryName(upload.SteamCmdPath) ?? string.Empty, "SteamCMD upload", "auto");
+                if (note.Length > 0)
+                {
+                    upload.LaunchNote = note;
+                }
+            }
+            catch (Exception exception)
+            {
+                upload.LaunchNote = "The window could not be opened: " + exception.Message;
+            }
+        }
+
+        /// <summary>
+        /// The mark a SteamCMD script takes as its first step, by making a folder of this name. The window that runs
+        /// the script reports nothing, so the mark is how the editor knows the script began. Only one taker gets it:
+        /// a second window on the same script ends at once, and so does a window that opens after the editor gave up
+        /// and took the mark itself.
+        /// </summary>
+        internal static string StartedMarkOf(string scriptOrDoneFile) => Path.ChangeExtension(scriptOrDoneFile, ".started");
+
+        /// <summary>Whether the script took its mark: SteamCMD was run, or is about to be.</summary>
+        internal static bool ScriptStarted(string mark) => !string.IsNullOrEmpty(mark) && Directory.Exists(mark);
+
+        /// <summary>
+        /// Takes the mark for the editor, so a window that opens late can no longer run SteamCMD. False when the
+        /// script took it first: it is running after all.
+        /// </summary>
+        internal static bool ShutOut(string mark)
+        {
+            if (string.IsNullOrEmpty(mark))
+            {
+                return true;
+            }
+
+            if (Directory.Exists(mark))
+            {
+                return false;
+            }
+
+            try
+            {
+                // CreateNew fails when the script's folder got there first, and the script's mkdir fails on this file.
+                using (new FileStream(mark, FileMode.CreateNew))
+                {
+                }
+
+                return true;
+            }
+            catch (Exception)
+            {
+                return !Directory.Exists(mark);
+            }
+        }
+
+        /// <summary>Removes a start mark, whoever took it.</summary>
+        internal static void ClearMark(string mark)
+        {
+            if (string.IsNullOrEmpty(mark))
+            {
+                return;
+            }
+
+            try
+            {
+                if (Directory.Exists(mark))
+                {
+                    Directory.Delete(mark, true);
+                }
+                else
+                {
+                    File.Delete(mark);
+                }
+            }
+            catch (Exception)
+            {
+                // The next run clears it.
+            }
+        }
+
+        /// <summary>Why SteamCMD never ran, for an upload or a download that ended so.</summary>
+        /// <param name="nothingDone">What that means for the person, such as that nothing was sent.</param>
+        internal static string NeverStartedReason(bool scriptThere, bool reopened, string launchNote, string nothingDone)
+        {
+            string what = !scriptThere
+                ? "SteamCMD never started: its script was gone before its window could run it."
+                : reopened
+                    ? "SteamCMD never started: its window did not open, or did not run its script, though it was opened twice."
+                    : "SteamCMD never started: its window did not open, or did not run its script.";
+            return $"{what}{(string.IsNullOrEmpty(launchNote) ? string.Empty : " " + launchNote)} {nothingDone}";
+        }
+
+        private static bool SamePath(string first, string second)
+        {
+            try
+            {
+                return string.Equals(Path.GetFullPath(first).TrimEnd('\\', '/'), Path.GetFullPath(second).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception)
+            {
+                return string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
             }
         }
 
@@ -464,7 +647,8 @@ namespace BuildUploader
         }
 
         /// <param name="exitCode">SteamCMD's exit code, or null when its window was closed before it finished.</param>
-        private static void Complete(Upload upload, int? exitCode)
+        /// <param name="neverStarted">The window never ran the script, so SteamCMD never ran.</param>
+        private static void Complete(Upload upload, int? exitCode, bool neverStarted = false)
         {
             Forget();
             TryDelete(upload.DoneFile);
@@ -476,6 +660,7 @@ namespace BuildUploader
 
             string log = ReadNewLog(upload.LogFile, upload.LogOffset, upload.OtherLogFile, upload.OtherLogOffset);
             string steamPipe = SteamPipeLogs(upload.StagingFolder);
+            bool scriptThere = !string.IsNullOrEmpty(upload.Script) && File.Exists(upload.Script);
             CleanUp(upload);
             var buildIds = new Dictionary<uint, string>();
             foreach (Match success in Success.Matches(log + "\n" + steamPipe))
@@ -583,7 +768,9 @@ namespace BuildUploader
                 return;
             }
 
-            string reason = exitCode == null
+            string reason = neverStarted
+                ? NeverStartedReason(scriptThere, upload.ReopenedAt > 0d, upload.LaunchNote, "Nothing was sent to Steam, so it is safe to upload again.")
+                : exitCode == null
                 ? "The SteamCMD window was closed before the upload finished."
                 : errors.Count > 0
                     ? string.Join("\n", errors)
@@ -598,6 +785,7 @@ namespace BuildUploader
             result.State = UploadState.Failed;
             result.Message = message;
             result.ExitCode = exitCode ?? -1;
+            result.NeverStarted = neverStarted;
             Record(result);
             Finished?.Invoke($"{upload.FolderName} did not upload: {(errors.Count > 0 ? errors[errors.Count - 1] : reason)}", false);
             if (Application.isBatchMode)
@@ -901,6 +1089,9 @@ namespace BuildUploader
         /// made a merged build and <see cref="BuildId"/> names that one, not the upload itself.
         /// </summary>
         public bool MayBeMerged;
+
+        /// <summary>The upload failed because SteamCMD never ran: nothing was sent, and the same upload can be started again.</summary>
+        public bool NeverStarted;
         public int ExitCode;
         public string Message = string.Empty;
         public string At = string.Empty;

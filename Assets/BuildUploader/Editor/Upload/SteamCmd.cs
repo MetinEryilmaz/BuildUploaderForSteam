@@ -616,26 +616,45 @@ namespace BuildUploader
         /// console for the batch file; on macOS Terminal opens the .command file in a new window, which passes it
         /// no arguments.
         /// </summary>
-        internal static void OpenInWindow(string scriptPath, string workingDirectory, string title, string argument)
+        /// <returns>
+        /// Empty, or what Windows said when it could not start the window. A window that opens and then does not
+        /// run the script says nothing here: the script's start mark tells (see SteamUploadWatcher.StartedMarkOf).
+        /// </returns>
+        internal static string OpenInWindow(string scriptPath, string workingDirectory, string title, string argument)
         {
             if (IsMac)
             {
                 // Terminal only runs a .command file that is executable.
                 RunTool("/bin/chmod", "755 " + ArgumentQuote(scriptPath));
                 RunTool("/usr/bin/open", "-a Terminal " + ArgumentQuote(scriptPath));
-                return;
+                return string.Empty;
             }
 
             string tail = string.IsNullOrEmpty(argument) ? string.Empty : " " + argument;
-            Process.Start(new ProcessStartInfo
+            using (Process launcher = Process.Start(new ProcessStartInfo
+                   {
+                       FileName = "cmd.exe",
+                       Arguments = $"/c start \"{title}\" cmd /c \"\"{scriptPath}\"{tail}\"",
+                       WorkingDirectory = workingDirectory,
+                       UseShellExecute = false,
+                       CreateNoWindow = true
+                   }))
             {
-                FileName = "cmd.exe",
-                Arguments = $"/c start \"{title}\" cmd /c \"\"{scriptPath}\"{tail}\"",
-                WorkingDirectory = workingDirectory,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            })?.Dispose();
+                // "start" returns once the window's process exists, a few hundredths of a second. Its exit code is
+                // the only word there is on a window that could not be made.
+                if (launcher != null && launcher.WaitForExit(LauncherWaitMs) && launcher.ExitCode != 0)
+                {
+                    string problem = $"Windows could not open the console window (cmd.exe ended with code {launcher.ExitCode}).";
+                    Debug.LogWarning("[BuildUploader] " + problem);
+                    return problem;
+                }
+            }
+
+            return string.Empty;
         }
+
+        /// <summary>How long to wait for the short-lived cmd.exe that opens a console window.</summary>
+        private const int LauncherWaitMs = 3000;
 
         internal static bool IsRunning(string steamCmdPath) => SteamUploadWatcher.IsSteamCmdRunning(steamCmdPath);
 

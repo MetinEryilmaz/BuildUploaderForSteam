@@ -19,7 +19,7 @@ namespace BuildUploader
     public static class Api
     {
         public const string ProductName = "Build Uploader for Steam";
-        public const string Version = "1.6.0";
+        public const string Version = "1.6.1";
 
         /// <summary>Shown in the window, the setup and the docs: the tool is not Valve's, and Steam's names are Valve's trademarks.</summary>
         public const string Disclaimer =
@@ -1391,6 +1391,7 @@ namespace BuildUploader
                     preview = last.Preview,
                     setLive = (last.SetLive ?? new List<string>()).ToArray(),
                     mayBeMerged = last.MayBeMerged,
+                    neverStarted = last.NeverStarted,
                     exitCode = last.ExitCode,
                     message = last.Message,
                     at = last.At
@@ -1849,6 +1850,9 @@ namespace BuildUploader
 
             /// <summary>True when buildId can be a build Steam merged from the upload and the branch's earlier build.</summary>
             public bool mayBeMerged;
+
+            /// <summary>True when the upload failed because SteamCMD never ran: nothing was sent, and it can be started again.</summary>
+            public bool neverStarted;
             public int exitCode;
             public string message = string.Empty;
             public string at = string.Empty;
@@ -2011,6 +2015,8 @@ Config arguments take an asset path or name; leave them out to use the project's
   Unconfirmed: SteamCMD ended without an error but named no build, so a person checks the app's Steamworks Builds page).
   last.setLive is the branch each app's build went live on. last.mayBeMerged true: the build ID can be a build Steam
   merged from the upload and the branch's earlier build (see the next section).
+  last.neverStarted true, with state Failed: SteamCMD never ran (its window did not open, or its script was gone).
+  Nothing was sent to Steam, so call Api.Upload again.
 - The upload is staged in a SteamUploaderTemp folder next to the build's folder; it is deleted when SteamCMD is done
   and the SteamPipe logs are kept in the build's ""SteamBuildUploader DONT UPLOAD/upload logs"" folder.
 - An upload is not live until it is set live: on a beta branch by the app's Set live branch or the branch argument,

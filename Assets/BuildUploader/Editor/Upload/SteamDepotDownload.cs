@@ -123,6 +123,12 @@ namespace BuildUploader
             public bool Ended;
             public int ExitCode;
             public double QuietSince;
+
+            /// <summary>The script's start mark and what became of it; see the same fields of an upload in SteamUploadWatcher.</summary>
+            public string StartedMark = string.Empty;
+            public double ScriptStartedAt;
+            public double ReopenedAt;
+            public string LaunchNote = string.Empty;
             public string Progress = string.Empty;
 
             /// <summary>The version's size on disk when Steam's list gave it; 0 when unknown.</summary>
@@ -293,6 +299,9 @@ namespace BuildUploader
                     File.Delete(job.DoneFile);
                 }
 
+                job.StartedMark = SteamUploadWatcher.StartedMarkOf(job.Script);
+                SteamUploadWatcher.ClearMark(job.StartedMark);
+
                 string title = $"depot {job.DepotId} of {job.AppName} ({job.Platform})";
                 File.WriteAllText(job.Script,
                     SteamCmd.IsMac ? MacScript(title, steamCmd, username, job, depot.Platform) : WindowsScript(title, steamCmd, username, job, depot.Platform),
@@ -300,7 +309,7 @@ namespace BuildUploader
                 PrepareContent(job);
                 job.LogOffset = File.Exists(job.LogFile) ? new FileInfo(job.LogFile).Length : 0;
                 job.OtherLogOffset = SteamUploadWatcher.LogLength(job.OtherLogFile);
-                SteamCmd.OpenInWindow(job.Script, steamCmd.Folder, "SteamCMD download", "auto");
+                job.LaunchNote = SteamCmd.OpenInWindow(job.Script, steamCmd.Folder, "SteamCMD download", "auto");
             }
             catch (Exception exception)
             {
@@ -334,6 +343,7 @@ namespace BuildUploader
             SteamUploadWatcher.EndSteamCmd(job.SteamCmdPath);
             TryDelete(job.DoneFile);
             TryDelete(job.Script);
+            SteamUploadWatcher.ClearMark(job.StartedMark);
             message = $"Download of depot {job.DepotId} cancelled. What SteamCMD had fetched stays in its folder; the same download picks up from there.";
             Record(new DepotDownloadResult { State = DepotDownloadState.Cancelled, AppId = job.AppId, DepotId = job.DepotId, ManifestId = job.ManifestId, Message = message });
             Finished?.Invoke(message, false);
@@ -405,7 +415,9 @@ namespace BuildUploader
         {
             string arguments = Arguments(username, job.AppId, job.DepotId, job.ManifestId, platform, SteamCmd.ArgumentQuote).Replace("%", "%%");
             string safeTitle = Regex.Replace(title, @"[%&|<>^""()]", "_");
+            // The first step takes the start mark (SteamUploadWatcher.StartedMarkOf); a window that does not get it ends.
             return "@echo off\r\n" +
+                   "mkdir \"%~dpn0.started\" 2>nul || exit /b 0\r\n" +
                    $"title SteamCMD download - {safeTitle}\r\n" +
                    $"cd /d \"{steamCmd.Folder.Replace("%", "%%")}\"\r\n" +
                    $"echo Downloading {safeTitle} from Steam. If SteamCMD asks for a password or a Steam Guard code, type it here.\r\n" +
@@ -427,7 +439,9 @@ namespace BuildUploader
             string arguments = Arguments(username, job.AppId, job.DepotId, job.ManifestId, platform, SteamCmd.ShellQuote);
             string done = SteamCmd.ShellQuote(job.DoneFile);
             string pending = SteamCmd.ShellQuote(job.DoneFile + ".tmp");
+            string started = SteamCmd.ShellQuote(job.StartedMark);
             return "#!/bin/bash\n" +
+                   $"mkdir {started} 2>/dev/null || exit 0\n" +
                    $"printf '\\033]0;%s\\007' {SteamCmd.ShellQuote("SteamCMD download - " + safeTitle)}\n" +
                    $"cd {SteamCmd.ShellQuote(steamCmd.Folder)} || {{ echo 1 > {pending}; mv -f {pending} {done}; exit 1; }}\n" +
                    $"echo {SteamCmd.ShellQuote($"Downloading {safeTitle} from Steam. If SteamCMD asks for a password or a Steam Guard code, type it here.")}\n" +
@@ -498,8 +512,55 @@ namespace BuildUploader
             }
 
             // SteamCMD restarts itself after an update, so the script ending is not the end: it is over when no SteamCMD is left.
+            bool started = job.ScriptStartedAt > 0d || string.IsNullOrEmpty(job.StartedMark);
+            if (!started && (job.Ended || SteamUploadWatcher.ScriptStarted(job.StartedMark)))
+            {
+                job.ScriptStartedAt = now;
+                started = true;
+                changed = true;
+            }
+
+            if (!started)
+            {
+                // The window has not run the script: it gets a second window, as an upload's does (SteamUploadWatcher).
+                if (job.ReopenedAt == 0d)
+                {
+                    if (now - job.StartedAt > SteamUploadWatcher.ReopenSeconds)
+                    {
+                        if (!File.Exists(job.Script))
+                        {
+                            NeverStarted(job, false);
+                            return;
+                        }
+
+                        job.ReopenedAt = now;
+                        Reopen(job);
+                        changed = true;
+                    }
+                }
+                else if (now - job.ReopenedAt > SteamUploadWatcher.NeverStartedSeconds)
+                {
+                    if (SteamUploadWatcher.ShutOut(job.StartedMark))
+                    {
+                        NeverStarted(job, File.Exists(job.Script));
+                        return;
+                    }
+
+                    job.ScriptStartedAt = now;
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    SessionState.SetString(SessionKey, JsonUtility.ToJson(job));
+                }
+
+                return;
+            }
+
+            double since = job.ScriptStartedAt > 0d ? job.ScriptStartedAt : job.StartedAt;
             bool gone = !running && job.QuietSince > 0d && now - job.QuietSince >= GoneSeconds;
-            if (gone && (job.Ended || now - job.StartedAt > StartupGraceSeconds))
+            if (gone && (job.Ended || now - since > StartupGraceSeconds))
             {
                 SessionState.EraseString(SessionKey);
                 Finish(job, log);
@@ -512,10 +573,41 @@ namespace BuildUploader
             }
         }
 
+        /// <summary>Opens a second window on the download's script, which the first one has not run.</summary>
+        private static void Reopen(Job job)
+        {
+            Debug.LogWarning($"[BuildUploader] SteamCMD's window has not run the download's script after {SteamUploadWatcher.ReopenSeconds:0} seconds; opening it again.");
+            try
+            {
+                string note = SteamCmd.OpenInWindow(job.Script, job.SteamCmdFolder, "SteamCMD download", "auto");
+                if (note.Length > 0)
+                {
+                    job.LaunchNote = note;
+                }
+            }
+            catch (Exception exception)
+            {
+                job.LaunchNote = "The window could not be opened: " + exception.Message;
+            }
+        }
+
+        /// <summary>Ends a download whose window never ran its script: SteamCMD never ran.</summary>
+        private static void NeverStarted(Job job, bool scriptThere)
+        {
+            SessionState.EraseString(SessionKey);
+            TryDelete(job.DoneFile);
+            // The script goes before the mark, so a window that opens now finds nothing to run.
+            TryDelete(job.Script);
+            SteamUploadWatcher.ClearMark(job.StartedMark);
+            Fail(job, $"Depot {job.DepotId} ({Version(job)}) was not downloaded. " +
+                      SteamUploadWatcher.NeverStartedReason(scriptThere, job.ReopenedAt > 0d, job.LaunchNote, "Nothing was downloaded; start the download again."));
+        }
+
         private static void Finish(Job job, string log)
         {
             TryDelete(job.DoneFile);
             TryDelete(job.Script);
+            SteamUploadWatcher.ClearMark(job.StartedMark);
             Match complete = null;
             foreach (Match match in Complete.Matches(log))
             {
