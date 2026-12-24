@@ -406,12 +406,26 @@ namespace BuildUploader
             }
 
             string branch = app.SetLiveBranch == null ? string.Empty : app.SetLiveBranch.Trim();
-            if (string.Equals(branch, "default", StringComparison.OrdinalIgnoreCase) || string.Equals(branch, "public", StringComparison.OrdinalIgnoreCase))
+            if (IsDefaultBranch(branch))
             {
                 problems.Add($"Steam app \"{app.Name}\" sets \"{branch}\" live; Steam only lets that branch be set live on the Steamworks site.");
             }
 
             return problems;
+        }
+
+        /// <summary>The default branch by either of its names: "default" on Steamworks, "public" in SteamCMD.</summary>
+        public static bool IsDefaultBranch(string branch) =>
+            string.Equals(branch?.Trim(), "default", StringComparison.OrdinalIgnoreCase) || string.Equals(branch?.Trim(), "public", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Why an upload cannot be set live on this branch; empty when it can, and for no branch at all.</summary>
+        public static string BranchProblem(string branch)
+        {
+            string name = (branch ?? string.Empty).Trim();
+            return name.Length == 0 ? string.Empty
+                : IsDefaultBranch(name) ? $"An upload cannot set \"{name}\" live: Steam only lets the default branch be set live on the Steamworks site. Name a beta branch, or none."
+                : name.Any(char.IsControl) ? "The branch name has a line break or another control character in it."
+                : string.Empty;
         }
 
         /// <summary>Problems with the batch-wide actions, which every row runs.</summary>

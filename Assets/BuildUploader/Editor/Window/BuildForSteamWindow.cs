@@ -669,6 +669,7 @@ namespace BuildUploader
         {
             if (context != null)
             {
+                context.SteamAnswered(appId);
                 Rebuild();
             }
         }

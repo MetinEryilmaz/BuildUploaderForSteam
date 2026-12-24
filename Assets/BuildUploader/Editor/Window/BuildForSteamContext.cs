@@ -46,6 +46,25 @@ namespace BuildUploader
         /// <summary>The description the next upload of the picked build gets on Steamworks; empty uses its folder name.</summary>
         public string UploadDescription { get; set; } = string.Empty;
 
+        /// <summary>
+        /// The beta branch the next upload of the picked build is set live on, when it was changed on the Upload tab;
+        /// null keeps the app's own. It is never written to the config.
+        /// </summary>
+        public string UploadBranch { get; set; }
+
+        /// <summary>The branch for this upload as the upload service takes it; null when the app's own is kept.</summary>
+        public Dictionary<uint, string> UploadSetLive() =>
+            UploadBranch == null || Selected is not { IsValid: true } ? null : new Dictionary<uint, string> { [Selected.AppId] = UploadBranch };
+
+        /// <summary>Steam said which builds an app's branches hold: a preview whose missing depots depend on that is made again.</summary>
+        public void SteamAnswered(uint appId)
+        {
+            if (preview != null && preview.MissingDepots.Any(missing => missing.AppId == appId && missing.Branch.Length > 0))
+            {
+                preview = null;
+            }
+        }
+
         /// <summary>The picked build's companions (its app's other platforms of the same release) that were unticked, by folder.</summary>
         public HashSet<string> UploadSkipped { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -200,6 +219,7 @@ namespace BuildUploader
             if (build == null || Selected == null || build.FullPath != Selected.FullPath)
             {
                 UploadDescription = string.Empty;
+                UploadBranch = null;
                 UploadSkipped.Clear();
             }
 
@@ -218,7 +238,7 @@ namespace BuildUploader
 
             if (preview == null || rescan)
             {
-                preview = SteamUploadService.CreatePreview(UploadBuilds(), Config, UploadDescription);
+                preview = SteamUploadService.CreatePreview(UploadBuilds(), Config, UploadDescription, UploadSetLive());
             }
 
             return preview;

@@ -54,7 +54,8 @@ namespace BuildUploader
                 page.Add(MissingCallout(missing));
             }
 
-            foreach (string note in preview.Notes.Distinct().Where(note => preview.MissingDepots.All(missing => missing.Note != note)))
+            HashSet<string> shown = new(preview.MissingDepots.Select(missing => missing.Note));
+            foreach (string note in preview.Notes.Distinct().Where(note => !shown.Contains(note)))
             {
                 VisualElement callout = WindowStyle.Callout(Tone.Warning, "Worth a look", note);
                 if (preview.ShipsSteamAppId && note.StartsWith("steam_appid.txt", System.StringComparison.Ordinal))
@@ -66,7 +67,7 @@ namespace BuildUploader
                 page.Add(callout);
             }
 
-            foreach (string info in preview.Infos.Distinct())
+            foreach (string info in preview.Infos.Distinct().Where(info => !shown.Contains(info)))
             {
                 page.Add(WindowStyle.Callout(Tone.Info, "From Steam", info));
             }
@@ -74,7 +75,7 @@ namespace BuildUploader
             if (build.IsValid && preview.App == null)
             {
                 page.Add(WindowStyle.Callout(Tone.Info, "App not in the config",
-                    $"No app on the Settings tab has the ID {build.AppId}, so nothing is set live. The build still uploads to the app and depot it was made for."));
+                    $"No app on the Settings tab has the ID {build.AppId}, so no branch comes from there: only one typed under \"Set live on\" is set live. The build still uploads to the app and depot it was made for."));
             }
 
             page.Add(BuildTogether(preview));
@@ -117,6 +118,7 @@ namespace BuildUploader
                 Context.RequestRebuild();
             });
             card.Add(description);
+            card.Add(SetLiveField(preview));
 
             var previewOnly = WindowStyle.WithClass(new Toggle("Preview only") { tooltip = "SteamCMD checks and reports the build without sending it." }, "sbu-field");
             previewOnly.BindProperty(Serialized.FindProperty(nameof(SteamBuildConfig.PreviewUploads)));
@@ -164,13 +166,13 @@ namespace BuildUploader
                 foreach (SteamUploadService.MissingDepot missing in app.MissingDepots)
                 {
                     VisualElement row = WindowStyle.WithClass(new VisualElement(), "sbu-model");
-                    row.AddToClassList("sbu-model--missing");
+                    row.EnableInClassList("sbu-model--missing", !missing.Kept);
                     var tick = WindowStyle.WithClass(new Toggle { value = false, tooltip = "No build to send to this depot." }, "sbu-model__toggle");
                     tick.SetEnabled(false);
                     row.Add(tick);
                     VisualElement text = WindowStyle.WithClass(new VisualElement(), "sbu-model__text");
                     text.Add(WindowStyle.WithClass(new Label($"{missing.PlatformName} · depot {missing.DepotId}"), "sbu-model__name"));
-                    text.Add(WindowStyle.WithClass(new Label($"No build of {release} for it: {missing.PlatformName} players on the branch would get no files"), "sbu-model__meta"));
+                    text.Add(WindowStyle.WithClass(new Label(MissingLine(missing, release)), "sbu-model__meta"));
                     row.Add(text);
                     VisualElement controls = WindowStyle.WithClass(new VisualElement(), "sbu-model__controls");
                     controls.Add(Small(pickerDepot == missing.DepotId ? "Close" : "Get it from Steam…", () => TogglePicker(missing),
@@ -246,7 +248,9 @@ namespace BuildUploader
         {
             SteamCmd.Location steamCmd = preview.SteamCmdLocation;
             var rules = new SteamUploadRules(Config);
-            string branch = preview.App != null && !string.IsNullOrWhiteSpace(preview.App.SetLiveBranch) ? preview.App.SetLiveBranch.Trim() : "nothing set live";
+            SteamUploadService.AppUpload first = preview.Apps.FirstOrDefault();
+            string branch = first == null || first.SetLive.Length == 0 ? "nothing set live"
+                : first.SetLiveForThisUpload ? first.SetLive + " (this upload only)" : first.SetLive;
 
             VisualElement card = Card("Steam", null, WindowStyle.Badge(steamCmd.Success ? "ready" : "not ready", steamCmd.Success ? Tone.Success : Tone.Error));
             card.Add(PathLine("SteamCMD", steamCmd.Folder));
@@ -379,7 +383,10 @@ namespace BuildUploader
 
         private void Upload(SteamUploadService.Preview preview)
         {
-            List<SteamUploadService.MissingDepot> missing = preview.MissingDepots.ToList();
+            // Asked only when the upload itself sets a branch live that lacks the depot, or may lack it. A depot Steam
+            // keeps needs no question, and neither does an upload that sets nothing live: Steamworks shows its own
+            // preview when a person sets that one live.
+            List<SteamUploadService.MissingDepot> missing = preview.AtRiskDepots.ToList();
             if (missing.Count > 0 && !Config.PreviewUploads && !EditorUtility.DisplayDialog("Upload without every platform?",
                     string.Join("\n\n", missing.Select(each => each.Warning)), "Upload anyway", "Cancel"))
             {
@@ -387,7 +394,7 @@ namespace BuildUploader
                 return;
             }
 
-            bool uploaded = SteamUploadService.TryUpload(preview.Builds.ToList(), Config, Context.UploadDescription, out string message);
+            bool uploaded = SteamUploadService.TryUpload(preview.Builds.ToList(), Config, Context.UploadDescription, out string message, setLive: Context.UploadSetLive());
             Context.Report(message, uploaded ? Tone.Success : Tone.Error);
             Context.RequestRebuild();
         }

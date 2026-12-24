@@ -19,7 +19,7 @@ namespace BuildUploader
     public static class Api
     {
         public const string ProductName = "Build Uploader for Steam";
-        public const string Version = "1.5.1";
+        public const string Version = "1.6.0";
 
         /// <summary>Shown in the window, the setup and the docs: the tool is not Valve's, and Steam's names are Valve's trademarks.</summary>
         public const string Disclaimer =
@@ -398,7 +398,8 @@ namespace BuildUploader
         /// <summary>What an upload of a build would do, without doing it: files, size, scripts, and anything blocking it.</summary>
         /// <param name="build">"latest", a profile label (its newest build), a folder name or a full path.</param>
         /// <param name="together">Send the app's other platforms' builds of the same version and build type with it, as one Steam build.</param>
-        public static string PreviewUpload(string build = "latest", string config = null, string description = null, bool together = true)
+        /// <param name="branch">For this look only: the beta branch the upload would be set live on, in place of the app's own. Empty sets nothing live; null keeps the app's.</param>
+        public static string PreviewUpload(string build = "latest", string config = null, string description = null, bool together = true, string branch = null)
         {
             SteamBuildConfig loaded = LoadConfig(config);
             if (loaded == null)
@@ -418,7 +419,7 @@ namespace BuildUploader
                 builds.Add(info);
             }
 
-            SteamUploadService.Preview preview = SteamUploadService.CreatePreview(builds, loaded, description);
+            SteamUploadService.Preview preview = SteamUploadService.CreatePreview(builds, loaded, description, SetLiveFor(info, branch));
             return ToJson(new PreviewJson
             {
                 ok = true,
@@ -427,6 +428,7 @@ namespace BuildUploader
                 build = info.FullPath,
                 appId = info.AppId,
                 depotId = info.DepotId,
+                setLive = preview.Apps.Count > 0 ? preview.Apps[0].SetLive : string.Empty,
                 description = preview.Apps.Count > 0 ? preview.Apps[0].Description : preview.Description,
                 previewOnly = preview.PreviewOnly,
                 account = preview.SteamUsername,
@@ -466,9 +468,18 @@ namespace BuildUploader
         /// <param name="endRunningSteamCmd">End a SteamCMD already running from the same folder instead of refusing.</param>
         /// <param name="allowPasswordPrompt">Upload even when SteamCMD keeps no login, so its window will wait for a person to type the password.</param>
         /// <param name="together">Send the app's other platforms' builds of the same version and build type with it, as one Steam build.</param>
-        /// <param name="requireAllDepots">Refuse when a depot of the app has no build in the upload, instead of uploading a Steam build that lacks a platform.</param>
+        /// <param name="requireAllDepots">
+        /// Refuse unless every depot of the app ends up in the Steam build that goes live: sent with this upload, or
+        /// known to be kept by Steam from the build of the branch it is set live on. A depot the tool cannot tell
+        /// about refuses too, and so does a missing depot when the upload names no branch.
+        /// </param>
+        /// <param name="branch">
+        /// For this upload only: the beta branch it is set live on, in place of the app's own in the config, which
+        /// is not changed. Empty sets nothing live; null keeps the app's. Never "default" or "public". Steam merges
+        /// an upload that is set live on a branch with the build that branch had: depots the upload lacks are kept.
+        /// </param>
         public static string Upload(string build = "latest", string config = null, string description = null, bool? previewOnly = null,
-            bool endRunningSteamCmd = false, bool allowPasswordPrompt = false, bool together = true, bool requireAllDepots = false)
+            bool endRunningSteamCmd = false, bool allowPasswordPrompt = false, bool together = true, bool requireAllDepots = false, string branch = null)
         {
             SteamBuildConfig loaded = LoadConfig(config);
             if (loaded == null)
@@ -529,20 +540,38 @@ namespace BuildUploader
                     builds.Add(info);
                 }
 
-                List<string> missing = SteamUploadService.MissingDepots(builds, loaded).Select(each => each.Note).ToList();
-                if (requireAllDepots && missing.Count > 0)
+                Dictionary<uint, string> setLive = SetLiveFor(info, branch);
+                string branchProblem = SteamBuildConfig.BranchProblem(branch);
+                if (branchProblem.Length > 0)
                 {
-                    return Fail("Not uploaded: the Steam build would lack a platform (requireAllDepots). See problems.", missing);
+                    return Fail(branchProblem);
                 }
 
-                bool started = SteamUploadService.TryUpload(builds, loaded, description, out string message, askBeforeEndingSteamCmd: false);
+                List<SteamUploadService.MissingDepot> lacking = SteamUploadService.MissingDepots(builds, loaded, setLive);
+                List<string> missing = lacking.Where(each => !each.Kept).Select(each => each.Note).ToList();
+                List<SteamUploadService.MissingDepot> kept = lacking.Where(each => each.Kept).ToList();
+                bool unknown = lacking.Any(each => each.Outcome == SteamUploadService.MissingOutcome.Unknown);
+                bool lost = lacking.Any(each => each.Outcome == SteamUploadService.MissingOutcome.Lost);
+                if (requireAllDepots && missing.Count > 0)
+                {
+                    return Fail(lost ? "Not uploaded: the Steam build would lack a platform, and so does the build of the branch it would go live on (requireAllDepots). See problems."
+                        : unknown ? "Not uploaded: the tool cannot tell whether the branch's build holds the depots this upload lacks (requireAllDepots). See problems."
+                        : "Not uploaded: the upload lacks a platform and names no branch whose build could supply it (requireAllDepots). See problems.", missing);
+                }
+
+                bool started = SteamUploadService.TryUpload(builds, loaded, description, out string message, askBeforeEndingSteamCmd: false, setLive: setLive);
                 if (!started)
                 {
                     return Fail(message);
                 }
 
-                return Ok(message + " Poll Api.UploadStatus() until state is not Uploading." +
-                          (missing.Count > 0 ? " WARNING: this Steam build lacks a platform; see problems before it is set live." : string.Empty), missing);
+                string keeps = kept.Count == 0 || loaded.PreviewUploads ? string.Empty
+                    : $" Steam keeps {string.Join(" and ", kept.Select(each => $"the {each.PlatformName} depot {each.DepotId}"))} as {kept[0].Branch} has now, in a merged build: UploadStatus names that build.";
+                string warning = missing.Count == 0 ? string.Empty
+                    : lost ? " WARNING: this Steam build lacks a platform, and so does the build of the branch it goes live on; see problems."
+                    : unknown ? " WARNING: this upload lacks a platform, and the tool cannot tell whether the branch's build holds it; see problems."
+                    : " NOTE: this upload lacks a platform and sets nothing live. Steam merges it with a branch's build when a person sets it live on Steamworks; see problems.";
+                return Ok(message + " Poll Api.UploadStatus() until state is not Uploading." + keeps + warning, missing);
             }
             finally
             {
@@ -607,6 +636,7 @@ namespace BuildUploader
                 fetchedAt = listing.FetchedAt,
                 source = listing.Source,
                 history = SteamDepotVersions.History?.Describe() ?? string.Empty,
+                branches = (listing.Branches ?? new List<string>()).ToArray(),
                 versions = (depotId == 0 ? listing.Versions : listing.Of(depotId)).Select(version => new SteamVersionJson
                 {
                     depotId = version.DepotId,
@@ -1255,9 +1285,16 @@ namespace BuildUploader
             appId = missing.AppId,
             depotId = missing.DepotId,
             platform = missing.PlatformName,
+            branch = missing.Branch,
+            outcome = missing.Outcome.ToString(),
+            kept = missing.Kept,
             warning = missing.Warning,
             advice = missing.Advice
         };
+
+        /// <summary>The branch named for one upload, as the upload service takes it; null when none was named.</summary>
+        private static Dictionary<uint, string> SetLiveFor(SteamBuildInfo build, string branch) =>
+            branch == null || build == null ? null : new Dictionary<uint, string> { [build.AppId] = branch.Trim() };
 
         private static DownloadJson Downloads()
         {
@@ -1352,6 +1389,8 @@ namespace BuildUploader
                     appIds = (last.AppIds ?? new List<uint>()).ToArray(),
                     buildIds = (last.BuildIds ?? new List<string>()).ToArray(),
                     preview = last.Preview,
+                    setLive = (last.SetLive ?? new List<string>()).ToArray(),
+                    mayBeMerged = last.MayBeMerged,
                     exitCode = last.ExitCode,
                     message = last.Message,
                     at = last.At
@@ -1683,6 +1722,9 @@ namespace BuildUploader
             public string fetchedAt;
             public string source;
             public string history;
+
+            /// <summary>The branches Steam's answer names; a password-protected branch is not among them.</summary>
+            public string[] branches;
             public SteamVersionJson[] versions;
         }
 
@@ -1710,6 +1752,15 @@ namespace BuildUploader
             public uint appId;
             public uint depotId;
             public string platform;
+
+            /// <summary>The branch the upload is set live on; empty for none.</summary>
+            public string branch;
+
+            /// <summary>NoBranch, Kept, Lost or Unknown: what becomes of the depot on that branch.</summary>
+            public string outcome;
+
+            /// <summary>True when Steam keeps the depot from the branch's build: nothing to do.</summary>
+            public bool kept;
             public string warning;
             public string advice;
         }
@@ -1792,6 +1843,12 @@ namespace BuildUploader
             public uint[] appIds = Array.Empty<uint>();
             public string[] buildIds = Array.Empty<string>();
             public bool preview;
+
+            /// <summary>The branch each app's build was to go live on, one per app; empty for none.</summary>
+            public string[] setLive = Array.Empty<string>();
+
+            /// <summary>True when buildId can be a build Steam merged from the upload and the branch's earlier build.</summary>
+            public bool mayBeMerged;
             public int exitCode;
             public string message = string.Empty;
             public string at = string.Empty;
@@ -1841,6 +1898,9 @@ namespace BuildUploader
             public string build;
             public uint appId;
             public uint depotId;
+
+            /// <summary>The beta branch the upload is set live on; empty when on none.</summary>
+            public string setLive;
             public string description;
             public bool previewOnly;
             public string account;
@@ -1920,8 +1980,9 @@ Config arguments take an asset path or name; leave them out to use the project's
 - Api.ListConfigs()            config assets in the project.
 - Api.ListBuilds()             finished builds, newest first, and keptReports: deleted builds whose report was kept.
 - Api.PreviewUpload(""latest"")  what an upload would send (depots, notes), what blocks it (canUpload, blocker), and
-                               missing: the app's depots that no build goes to, each with a warning. Read it before
-                               every upload.
+                               missing: the app's depots that no build goes to, each with an outcome (Kept, Lost,
+                               Unknown, NoBranch) and a warning. Read it before every upload.
+                               branch: ""beta"" previews it as set live on that beta branch.
 
 ## Build
 - Api.Build()                  builds the profiles that are on. A profile's warnings (Status().profiles[].warnings)
@@ -1937,7 +1998,10 @@ Config arguments take an asset path or name; leave them out to use the project's
 ## Upload (Windows or macOS editor)
 - Api.Upload(""latest"", description: ""what changed"")  a build: ""latest"", a profile label, a folder name or a path.
     options: previewOnly: true (check without sending), endRunningSteamCmd: true, allowPasswordPrompt: true,
-    requireAllDepots: true (refuse when a depot of the app has no build in the upload).
+    branch: ""beta"" (set this upload live on that beta branch, in place of the app's own Set live branch; the config
+    is not changed; """" sets nothing live; ""default"" and ""public"" are refused),
+    requireAllDepots: true (refuse unless every depot of the app is in the upload or is known to be kept by Steam
+    from the branch's build).
 - An app has a depot per platform. Upload sends the build together with the same app's newest builds of the same
   version and build type for its other depots: one Steam build for Windows, macOS and Linux. together: false sends
   that build alone. A demo or playtest with its own App ID is another app and another upload.
@@ -1945,16 +2009,43 @@ Config arguments take an asset path or name; leave them out to use the project's
   depots from a Mac or Linux machine. PreviewUpload notes it. Set such a build live on a beta branch first.
 - Poll Api.UploadStatus() until last.state is Succeeded, Failed or Unconfirmed (last.buildIds on success, one per app;
   Unconfirmed: SteamCMD ended without an error but named no build, so a person checks the app's Steamworks Builds page).
+  last.setLive is the branch each app's build went live on. last.mayBeMerged true: the build ID can be a build Steam
+  merged from the upload and the branch's earlier build (see the next section).
 - The upload is staged in a SteamUploaderTemp folder next to the build's folder; it is deleted when SteamCMD is done
   and the SteamPipe logs are kept in the build's ""SteamBuildUploader DONT UPLOAD/upload logs"" folder.
-- An upload is not live until it is set live: on a beta branch by the app's Set live branch, or by a person on the
-  Steamworks builds page for the default branch.
+- An upload is not live until it is set live: on a beta branch by the app's Set live branch or the branch argument,
+  or by a person on the Steamworks builds page for the default branch. Steam never lets SteamCMD set the default
+  branch live.
 
 ## One platform now, the others from Steam
-A Steam build holds one version of every depot. Upload only the macOS build and the Steam build has no Windows depot:
-once it is live on a branch, Windows players on that branch get no files. PreviewUpload lists such depots under missing,
-Upload still uploads (its answer carries the warning in problems) unless requireAllDepots is true. To keep the other
-platform, download the version of its depot that Steam already has and send it again with the build:
+A Steam build holds one version of every depot. Upload only the macOS build and that Steam build has no Windows depot.
+PreviewUpload lists such depots under missing. There are two ways to keep the other platform.
+
+Way 1, the easy one: let Steam merge. When a build is set live on a branch, Steam makes a second, merged build: the new
+build plus the depots that the branch's build had and the new build lacks. The merged build goes live, so the other
+platform's players on that branch keep their files, and nothing is downloaded. This is what Steam has been seen to do;
+Valve's documentation does not describe it. It happens when the upload sets a beta branch live (the branch argument, or
+the app's Set live branch), and when a person sets the build live on the Steamworks Builds page, on any branch
+including the default one: the Build Change Preview page there says that it will merge, before the person confirms.
+Nothing can be merged when the branch's build lacks the depot too. A new branch has no build, so nothing to merge from.
+- Api.ListSteamBuilds(refresh: true), then poll Api.ListSteamBuilds() until state is Ready: what each branch holds now.
+  branches[] names the branches Steam's answer lists. A password-protected branch is not in it.
+- Api.PreviewUpload(""latest"", branch: ""beta""): each missing[] entry has outcome
+    Kept      the branch's build holds the depot: Steam keeps it. Nothing to do.
+    Lost      the branch's build has no such depot either: its players on that branch get no files. Use way 2.
+    Unknown   the tool cannot see what the branch holds (Steam not asked yet, or the branch is not in its answer).
+              Do not guess: a person looks at the branch's build on the Steamworks Builds page, or use way 2.
+    NoBranch  the upload sets nothing live. Steam merges it when a person sets it live on Steamworks: the depot is
+              kept if that branch's build holds it. Fine to upload; tell the person which platform it lacks.
+- Api.Upload(""latest"", branch: ""beta"", requireAllDepots: true) uploads when every missing depot is Kept and refuses
+  for Lost, Unknown and NoBranch. Without requireAllDepots it uploads anyway and its answer carries each warning in
+  problems. Use that for Unknown only when the person has checked the branch themselves.
+- UploadStatus then has last.mayBeMerged true: SteamCMD names the merged build, so last.buildId is that one and the
+  upload itself is listed just under it on the Builds page.
+- After an upload that was set live on a branch the tool forgets Steam's answer: ask again before the next preview.
+
+Way 2: download the version of the depot that Steam already has and send it again with the build. Use it when no
+branch is set live, when the branch lacks the depot, or when the tool cannot tell:
 - Api.ListSteamBuilds(depotId: 481)  the versions of the app's depots on Steam: the build each branch holds now
                                (SteamCMD, with the saved login, no window), plus the app's last 10 builds when the person
                                saved a Steamworks Web API key on the Settings tab. Asking takes 10 to 60 seconds: the
@@ -2057,7 +2148,9 @@ platform, download the version of its depot that Steam already has and send it a
 - Read nextSteps in Api.Status() before acting.
 - Never ask a person for their Steam password, and never type it anywhere. Only SteamCMD's own window gets it.
 - An upload goes to Steam for the app's team to see: ask the person before Api.Upload unless they asked for it.
-- Never upload a Steam build that lacks a platform without the person saying so: read PreviewUpload's missing first.
+- Read PreviewUpload's missing before every upload. Outcome Kept is fine. NoBranch is fine to upload, as it sets
+  nothing live: tell the person which platform the upload lacks. Lost and Unknown need the person's word first: the
+  upload itself would set a branch live that lacks that platform, or may lack it.
 - Builds take minutes. Poll every 20 to 60 seconds.
 
 Status values: steam.login is Saved, NotSaved or Unknown (on a Mac, opening the Steam app may clear a saved login). Upload last.state is Uploading, Succeeded, Failed or Unconfirmed.

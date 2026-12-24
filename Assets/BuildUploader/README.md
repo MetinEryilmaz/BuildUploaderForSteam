@@ -9,7 +9,7 @@ Two big buttons sit on top of every tab: **Build** builds every profile that is 
 
 - **Build**: a batch builds every profile that is on (a development build, a demo, the release…), each into its own dated folder.
 - **Builds**: every finished build in the output folder, with its version, build type, platform, size and Steam app. **Delete, keep report** deletes a build but keeps its size report, which waits under **Kept reports** at the bottom (folded away) and stays in the **Reports** pickers. **Steamworks builds** opens the app's Builds page on Steamworks, where uploads are set live.
-- **Upload**: everything an upload will send and do, laid out before you press Upload: every platform of a version goes up together as one Steam build. SteamCMD then runs in its own window. When a platform has no build on this computer, the tab warns that its players would get no files, and **Get it from Steam…** downloads that platform's depot as Steam has it and sends it along.
+- **Upload**: everything an upload will send and do, laid out before you press Upload: every platform of a version goes up together as one Steam build. SteamCMD then runs in its own window. **Set live on** names the beta branch this upload goes live on. When a platform has no build on this computer, the tab says what becomes of it: Steam keeps that platform's depot from the branch the upload is set live on, or its players would get no files. **Get it from Steam…** downloads that platform's depot as Steam has it and sends it along.
 - **Reports**: **One build**, picked at the top: its upload size, key numbers and what it is made of (game content, code, engine… and textures, models, audio…) as coloured bars, then its largest files and source assets. **Compare two**: two builds picked side by side, then **Compare**: the two facing each other with the verdict, where each is heavier, their specs as paired bars, a breakdown by group and asset type, and every change, filtered to what grew, shrank, was added or removed, and saved as text.
 - **Actions**: call your own methods before and after the batch and around each build, picked like a UI Button's On Click.
 - **Settings**: SteamCMD, your Steam account, the Steam apps and their depots, the build types, what never ships, and whether the game's own Steamworks setup is ready. Once an app's App ID is in, buttons open its **Depots**, **Launch options**, **Builds** and app page on Steamworks; **All apps** opens the list of your apps.
@@ -31,7 +31,7 @@ Scripts, CI jobs and AI agents can do all of it through `BuildUploader.Api` (see
 Instead of importing the package into `Assets`, you can add it from its GitHub repository:
 
 1. Open **Window > Package Manager**, press **+**, and pick **Install package from git URL…**
-2. Paste `https://github.com/MetinEryilmaz/BuildUploaderForSteam.git?path=/Assets/BuildUploader#v1.5.1` (the part after `#` picks the version; leave it out to always get the newest).
+2. Paste `https://github.com/MetinEryilmaz/BuildUploaderForSteam.git?path=/Assets/BuildUploader#v1.6.0` (the part after `#` picks the version; leave it out to always get the newest).
 3. If the project already has `Assets/BuildUploader`, delete that folder, but move `Assets/BuildUploader/SteamCMD~` to `UserSettings/SteamBuildUploader/SteamCMD` first to keep your Steam login.
 
 A package from a git URL is read-only, so SteamCMD goes in `UserSettings/SteamBuildUploader/SteamCMD` (see **Where files go**). Your config asset, settings and builds stay as they are.
@@ -58,7 +58,7 @@ Your config, settings, builds and Steam login stay. Importing without these step
    The config is saved as `Assets/SteamBuildConfig.asset`. Commit it: it holds nothing personal.
 2. **Build** on top builds every profile that is on.
 3. **Upload to Steam** on top opens the newest build. Read the Upload tab, add a description, press **Upload**.
-4. When SteamCMD finishes, a popup says how it went, with a button to the app's **Builds** page on Steamworks. Set the build live there on the default branch, or give the app a *Set live branch* (a beta branch) to have that done for you.
+4. When SteamCMD finishes, a popup says how it went, with a button to the app's **Builds** page on Steamworks. Set the build live there on the default branch. For a beta branch, give the app a *Set live branch* on the Settings tab, or type one under **Set live on** on the Upload tab for that upload only, to have that done for you.
 
 Anything the setup left open is on **Settings > Steam setup on this machine**, and the line next to the big buttons points to it.
 
@@ -119,11 +119,38 @@ A config made before 1.2 is updated when it is opened: each app gets one depot f
 
 ## Uploading one platform and keeping the others
 
-A Steam build holds one version of each depot. If you upload only the macOS build, the new Steam build has no Windows depot, and once it is live on a branch, Windows players on that branch get no files. This happens when each platform is built on its own computer.
+A Steam build holds one version of each depot. If you upload only the macOS build, that Steam build has no Windows depot. This happens when each platform is built on its own computer. There are two ways to keep Windows as it is on Steam.
 
-The Upload tab warns about it: the missing depot is listed in **Depots in this upload**, a warning says whose players would get no files, and **Upload** asks before sending such a build. Scripts get the same from `Api.PreviewUpload` (`missing`) and can pass `requireAllDepots: true` to `Api.Upload`.
+### The easy way: let Steam merge it
 
-To keep the other platform as it is on Steam:
+When a build is set live on a branch, Steam does not put it there as it is. It makes a second build, named "Merged build … into build …" on the Steamworks Builds page: the new build, plus the depots that the branch's build had and the new build lacks. That merged build goes live. Windows players on the branch keep the files they have, and nothing is downloaded.
+
+It happens both ways a build is set live:
+
+- **By the upload**, on a beta branch: the steps below.
+- **By you, on the Steamworks Builds page**, on any branch including the default one. Leave **Set live on** empty, upload, and set the build live there. The Build Change Preview page says that the two builds will be merged, before you confirm.
+
+To set it live with the upload:
+
+1. On the Upload tab, type the beta branch under **Set live on**. It starts as the app's own *Set live branch* and changes this upload only.
+2. Read the note on the missing depot:
+   - **Steam keeps Windows from beta**: the branch's build holds the Windows depot. Press **Upload**.
+   - **Windows players on beta would get no files**: the branch's build has no Windows depot either, so Steam has nothing to keep. Use **Get it from Steam…** below.
+   - **Windows: kept only if beta has it**: the tool cannot see what the branch holds. Press **Ask Steam**, or look at the branch's build on the Steamworks Builds page.
+3. After the upload, the build ID in the result is the merged build's. The upload itself is listed just under it on the Builds page.
+
+Good to know:
+
+- This is what Steam has been seen to do. Valve's documentation does not describe it, so check the branch on the Builds page after the first time.
+- Nothing can be merged when the branch's build lacks that depot too. A new branch has no build yet, so the first build you set live on it must hold every platform.
+- The default branch cannot be set live by an upload: Steam only allows that on the Steamworks site. Setting a build live there merges the same way.
+- **Ask Steam** reads what each branch holds with your saved SteamCMD login. A password-protected branch is not in Steam's answer, so the tool says it cannot tell for those. It never guesses.
+- When no branch is set live and Steam has answered, the missing depot offers a button for each branch that holds it, such as **Set live on beta: keeps Windows**.
+- Scripts: `Api.PreviewUpload("latest", branch: "beta")` gives each missing depot an `outcome` (`Kept`, `Lost`, `Unknown`, `NoBranch`), and `Api.Upload("latest", branch: "beta", requireAllDepots: true)` uploads only when every missing depot is kept.
+
+### The sure way: send the other depot again
+
+The Upload tab lists the missing depot in **Depots in this upload**, and **Upload** asks first when the upload would set a branch live that lacks the depot, or that the tool cannot see. To send the other platform's depot again, as it is on Steam:
 
 1. On the Upload tab, press **Get it from Steam…** on the missing depot.
 2. Pick a version from the list: the build each branch holds now, with its branch, Steam build ID, description, date and size. Or paste a manifest ID from the Steamworks Builds page.

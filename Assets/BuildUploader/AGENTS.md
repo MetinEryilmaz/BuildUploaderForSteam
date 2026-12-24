@@ -11,8 +11,9 @@ Config arguments take an asset path or name; leave them out to use the project's
 - Api.ListConfigs()            config assets in the project.
 - Api.ListBuilds()             finished builds, newest first, and keptReports: deleted builds whose report was kept.
 - Api.PreviewUpload("latest")  what an upload would send (depots, notes), what blocks it (canUpload, blocker), and
-                               missing: the app's depots that no build goes to, each with a warning. Read it before
-                               every upload.
+                               missing: the app's depots that no build goes to, each with an outcome (Kept, Lost,
+                               Unknown, NoBranch) and a warning. Read it before every upload.
+                               branch: "beta" previews it as set live on that beta branch.
 
 ## Build
 - Api.Build()                  builds the profiles that are on. A profile's warnings (Status().profiles[].warnings)
@@ -28,7 +29,10 @@ Config arguments take an asset path or name; leave them out to use the project's
 ## Upload (Windows or macOS editor)
 - Api.Upload("latest", description: "what changed")  a build: "latest", a profile label, a folder name or a path.
     options: previewOnly: true (check without sending), endRunningSteamCmd: true, allowPasswordPrompt: true,
-    requireAllDepots: true (refuse when a depot of the app has no build in the upload).
+    branch: "beta" (set this upload live on that beta branch, in place of the app's own Set live branch; the config
+    is not changed; "" sets nothing live; "default" and "public" are refused),
+    requireAllDepots: true (refuse unless every depot of the app is in the upload or is known to be kept by Steam
+    from the branch's build).
 - An app has a depot per platform. Upload sends the build together with the same app's newest builds of the same
   version and build type for its other depots: one Steam build for Windows, macOS and Linux. together: false sends
   that build alone. A demo or playtest with its own App ID is another app and another upload.
@@ -36,16 +40,43 @@ Config arguments take an asset path or name; leave them out to use the project's
   depots from a Mac or Linux machine. PreviewUpload notes it. Set such a build live on a beta branch first.
 - Poll Api.UploadStatus() until last.state is Succeeded, Failed or Unconfirmed (last.buildIds on success, one per app;
   Unconfirmed: SteamCMD ended without an error but named no build, so a person checks the app's Steamworks Builds page).
+  last.setLive is the branch each app's build went live on. last.mayBeMerged true: the build ID can be a build Steam
+  merged from the upload and the branch's earlier build (see the next section).
 - The upload is staged in a SteamUploaderTemp folder next to the build's folder; it is deleted when SteamCMD is done
   and the SteamPipe logs are kept in the build's "SteamBuildUploader DONT UPLOAD/upload logs" folder.
-- An upload is not live until it is set live: on a beta branch by the app's Set live branch, or by a person on the
-  Steamworks builds page for the default branch.
+- An upload is not live until it is set live: on a beta branch by the app's Set live branch or the branch argument,
+  or by a person on the Steamworks builds page for the default branch. Steam never lets SteamCMD set the default
+  branch live.
 
 ## One platform now, the others from Steam
-A Steam build holds one version of every depot. Upload only the macOS build and the Steam build has no Windows depot:
-once it is live on a branch, Windows players on that branch get no files. PreviewUpload lists such depots under missing,
-Upload still uploads (its answer carries the warning in problems) unless requireAllDepots is true. To keep the other
-platform, download the version of its depot that Steam already has and send it again with the build:
+A Steam build holds one version of every depot. Upload only the macOS build and that Steam build has no Windows depot.
+PreviewUpload lists such depots under missing. There are two ways to keep the other platform.
+
+Way 1, the easy one: let Steam merge. When a build is set live on a branch, Steam makes a second, merged build: the new
+build plus the depots that the branch's build had and the new build lacks. The merged build goes live, so the other
+platform's players on that branch keep their files, and nothing is downloaded. This is what Steam has been seen to do;
+Valve's documentation does not describe it. It happens when the upload sets a beta branch live (the branch argument, or
+the app's Set live branch), and when a person sets the build live on the Steamworks Builds page, on any branch
+including the default one: the Build Change Preview page there says that it will merge, before the person confirms.
+Nothing can be merged when the branch's build lacks the depot too. A new branch has no build, so nothing to merge from.
+- Api.ListSteamBuilds(refresh: true), then poll Api.ListSteamBuilds() until state is Ready: what each branch holds now.
+  branches[] names the branches Steam's answer lists. A password-protected branch is not in it.
+- Api.PreviewUpload("latest", branch: "beta"): each missing[] entry has outcome
+    Kept      the branch's build holds the depot: Steam keeps it. Nothing to do.
+    Lost      the branch's build has no such depot either: its players on that branch get no files. Use way 2.
+    Unknown   the tool cannot see what the branch holds (Steam not asked yet, or the branch is not in its answer).
+              Do not guess: a person looks at the branch's build on the Steamworks Builds page, or use way 2.
+    NoBranch  the upload sets nothing live. Steam merges it when a person sets it live on Steamworks: the depot is
+              kept if that branch's build holds it. Fine to upload; tell the person which platform it lacks.
+- Api.Upload("latest", branch: "beta", requireAllDepots: true) uploads when every missing depot is Kept and refuses
+  for Lost, Unknown and NoBranch. Without requireAllDepots it uploads anyway and its answer carries each warning in
+  problems. Use that for Unknown only when the person has checked the branch themselves.
+- UploadStatus then has last.mayBeMerged true: SteamCMD names the merged build, so last.buildId is that one and the
+  upload itself is listed just under it on the Builds page.
+- After an upload that was set live on a branch the tool forgets Steam's answer: ask again before the next preview.
+
+Way 2: download the version of the depot that Steam already has and send it again with the build. Use it when no
+branch is set live, when the branch lacks the depot, or when the tool cannot tell:
 - Api.ListSteamBuilds(depotId: 481)  the versions of the app's depots on Steam: the build each branch holds now
                                (SteamCMD, with the saved login, no window), plus the app's last 10 builds when the person
                                saved a Steamworks Web API key on the Settings tab. Asking takes 10 to 60 seconds: the
@@ -148,7 +179,9 @@ platform, download the version of its depot that Steam already has and send it a
 - Read nextSteps in Api.Status() before acting.
 - Never ask a person for their Steam password, and never type it anywhere. Only SteamCMD's own window gets it.
 - An upload goes to Steam for the app's team to see: ask the person before Api.Upload unless they asked for it.
-- Never upload a Steam build that lacks a platform without the person saying so: read PreviewUpload's missing first.
+- Read PreviewUpload's missing before every upload. Outcome Kept is fine. NoBranch is fine to upload, as it sets
+  nothing live: tell the person which platform the upload lacks. Lost and Unknown need the person's word first: the
+  upload itself would set a branch live that lacks that platform, or may lack it.
 - Builds take minutes. Poll every 20 to 60 seconds.
 
 Status values: steam.login is Saved, NotSaved or Unknown (on a Mac, opening the Steam app may clear a saved login). Upload last.state is Uploading, Succeeded, Failed or Unconfirmed.
@@ -192,4 +225,21 @@ return BuildUploader.Api.DownloadStatus();
 // 5. Both depots are in the preview now; send them as one Steam build
 return BuildUploader.Api.PreviewUpload("Release Mac");
 return BuildUploader.Api.Upload("Release Mac", description: "0.4.1: macOS fix", requireAllDepots: true);
+```
+
+## Example: upload the macOS build to a beta branch and let Steam keep Windows
+
+```csharp
+// 1. Ask Steam what each branch holds. Repeat every 5 seconds until state is Ready
+return BuildUploader.Api.ListSteamBuilds(refresh: true);
+return BuildUploader.Api.ListSteamBuilds();
+
+// 2. Would the branch keep the Windows depot? missing[0].outcome says Kept, Lost or Unknown
+return BuildUploader.Api.PreviewUpload("Release Mac", branch: "beta");
+
+// 3. Kept: upload. Steam merges it with the build "beta" had, and the merged build goes live on "beta"
+return BuildUploader.Api.Upload("Release Mac", description: "0.4.1: macOS fix", branch: "beta", requireAllDepots: true);
+
+// 4. Repeat until last.state is Succeeded; last.buildId is the merged build
+return BuildUploader.Api.UploadStatus();
 ```

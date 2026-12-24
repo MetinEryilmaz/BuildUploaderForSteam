@@ -86,11 +86,41 @@ namespace BuildUploader
             public string AppVdf = string.Empty;
             public List<DepotUpload> Depots = new();
 
+            /// <summary>The beta branch this app build is set live on when it has gone up; empty sets nothing live.</summary>
+            public string SetLive = string.Empty;
+
+            /// <summary>The branch was named for this upload alone, in place of the app's own in the config.</summary>
+            public bool SetLiveForThisUpload;
+
             /// <summary>The app's depots no build in this upload goes to, such as "macOS (depot 481)".</summary>
             public List<string> Missing = new();
 
             /// <summary>The same depots as <see cref="Missing"/>, with what leaving each out means.</summary>
             public List<MissingDepot> MissingDepots = new();
+        }
+
+        /// <summary>
+        /// What becomes of a depot the upload lacks. A build that is set live on a branch is merged by Steam with the
+        /// build that branch had: depots the new build lacks are taken over from it as they are. That holds for a
+        /// branch set live by the upload and for one set live by hand on the Steamworks site, whose Build Change
+        /// Preview page says so. This is what Steam has been seen to do; Valve's documentation does not describe it.
+        /// </summary>
+        public enum MissingOutcome
+        {
+            /// <summary>
+            /// The upload sets no branch live, so it is not merged yet. Steam merges it when a person sets it live
+            /// on the Steamworks site: the depot is kept if that branch's build holds it.
+            /// </summary>
+            NoBranch,
+
+            /// <summary>The branch's build holds the depot: Steam keeps it in a merged build.</summary>
+            Kept,
+
+            /// <summary>The branch's build has no such depot either: its players on that branch get no files.</summary>
+            Lost,
+
+            /// <summary>A branch is set live, and the tool cannot see what its build holds.</summary>
+            Unknown
         }
 
         /// <summary>A depot of the app that no build in the upload goes to: the Steam build will not hold it.</summary>
@@ -103,7 +133,22 @@ namespace BuildUploader
             /// <summary>Windows, macOS, Linux or Any platform.</summary>
             public string PlatformName = string.Empty;
 
-            /// <summary>What the Steam build will hold and who gets no files.</summary>
+            /// <summary>The branch the upload is set live on; empty when on none.</summary>
+            public string Branch = string.Empty;
+
+            /// <summary>Whether Steam keeps the depot from the branch's build.</summary>
+            public MissingOutcome Outcome;
+
+            /// <summary>Steam keeps this depot as the branch has it: nothing is lost by leaving it out.</summary>
+            public bool Kept => Outcome == MissingOutcome.Kept;
+
+            /// <summary>
+            /// The upload itself sets a branch live whose build lacks the depot, or may lack it: that platform's
+            /// players can be left without files the moment the upload has gone up.
+            /// </summary>
+            public bool AtRisk => Outcome is MissingOutcome.Lost or MissingOutcome.Unknown;
+
+            /// <summary>What the Steam build will hold and who gets no files; for a kept depot, what Steam does.</summary>
             public string Warning = string.Empty;
 
             /// <summary>What can be done about it.</summary>
@@ -145,8 +190,14 @@ namespace BuildUploader
             public IEnumerable<DepotUpload> Depots => Apps.SelectMany(app => app.Depots);
             public IEnumerable<SteamBuildInfo> Builds => Depots.Select(depot => depot.Build);
 
-            /// <summary>The depots of the apps in this upload that nothing goes to: their players get no files from this Steam build.</summary>
+            /// <summary>Why the branch named for this upload cannot be used; empty when it can.</summary>
+            public string BranchProblem = string.Empty;
+
+            /// <summary>The depots of the apps in this upload that nothing goes to. See <see cref="MissingDepot.Outcome"/> for what becomes of each.</summary>
             public IEnumerable<MissingDepot> MissingDepots => Apps.SelectMany(app => app.MissingDepots);
+
+            /// <summary>The missing depots whose players may get no files once this upload has gone up: see <see cref="MissingDepot.AtRisk"/>.</summary>
+            public IEnumerable<MissingDepot> AtRiskDepots => MissingDepots.Where(missing => missing.AtRisk);
 
             /// <summary>The picked build's app in the config, or null.</summary>
             public SteamApp App => Apps.Count > 0 ? Apps[0].App : null;
@@ -175,6 +226,7 @@ namespace BuildUploader
                     SteamBuildInfo invalid = Builds.Prepend(Build).FirstOrDefault(build => !build.IsValid);
                     return invalid != null ? invalid.ValidationMessage
                         : Conflict.Length > 0 ? Conflict
+                        : BranchProblem.Length > 0 ? BranchProblem
                         : !SteamCmdLocation.Success ? SteamCmdLocation.Message
                         : !HasUsername ? "No Steam account is set on the Settings tab."
                         : !Scanned ? "A build folder could not be scanned."
@@ -265,13 +317,17 @@ namespace BuildUploader
             build.FromSteam && string.IsNullOrEmpty(build.Manifest.PairVersion) && string.IsNullOrEmpty(build.Manifest.PairBuildType);
 
         /// <summary>Everything an upload of these builds would do, without doing any of it. The first build is the one picked.</summary>
-        public static Preview CreatePreview(SteamBuildInfo build, SteamBuildConfig config, string description = null) =>
-            CreatePreview(build == null ? new List<SteamBuildInfo>() : new List<SteamBuildInfo> { build }, config, description);
+        /// <param name="setLive">
+        /// For this upload only: the branch each app's build is set live on, by App ID, in place of the app's own
+        /// in the config. Empty sets nothing live. An app not in it keeps the config's.
+        /// </param>
+        public static Preview CreatePreview(SteamBuildInfo build, SteamBuildConfig config, string description = null, IReadOnlyDictionary<uint, string> setLive = null) =>
+            CreatePreview(build == null ? new List<SteamBuildInfo>() : new List<SteamBuildInfo> { build }, config, description, setLive);
 
-        /// <inheritdoc cref="CreatePreview(SteamBuildInfo, SteamBuildConfig, string)"/>
-        public static Preview CreatePreview(IReadOnlyList<SteamBuildInfo> builds, SteamBuildConfig config, string description = null)
+        /// <inheritdoc cref="CreatePreview(SteamBuildInfo, SteamBuildConfig, string, IReadOnlyDictionary{uint, string})"/>
+        public static Preview CreatePreview(IReadOnlyList<SteamBuildInfo> builds, SteamBuildConfig config, string description = null, IReadOnlyDictionary<uint, string> setLive = null)
         {
-            Preview preview = Plan(builds, config, description);
+            Preview preview = Plan(builds, config, description, setLive);
             if (preview.Build == null)
             {
                 return preview;
@@ -308,11 +364,11 @@ namespace BuildUploader
         }
 
         /// <summary>The depots of the builds' apps that no build in the upload goes to, without scanning or touching any file.</summary>
-        public static List<MissingDepot> MissingDepots(IReadOnlyList<SteamBuildInfo> builds, SteamBuildConfig config) =>
-            Plan(builds, config, null).MissingDepots.ToList();
+        public static List<MissingDepot> MissingDepots(IReadOnlyList<SteamBuildInfo> builds, SteamBuildConfig config, IReadOnlyDictionary<uint, string> setLive = null) =>
+            Plan(builds, config, null, setLive).MissingDepots.ToList();
 
         /// <summary>The app builds, depots, scripts and notes of an upload, without scanning or touching any file.</summary>
-        private static Preview Plan(IReadOnlyList<SteamBuildInfo> builds, SteamBuildConfig config, string description)
+        private static Preview Plan(IReadOnlyList<SteamBuildInfo> builds, SteamBuildConfig config, string description, IReadOnlyDictionary<uint, string> setLive = null)
         {
             var preview = new Preview
             {
@@ -340,6 +396,20 @@ namespace BuildUploader
                     App = config.FindApp(group.Key, first.DepotId),
                     AppVdfPath = Path.Combine(scripts, $"app_build_{group.Key}.vdf")
                 };
+                if (setLive != null && setLive.TryGetValue(group.Key, out string named))
+                {
+                    app.SetLive = (named ?? string.Empty).Trim();
+                    app.SetLiveForThisUpload = true;
+                    string problem = SteamBuildConfig.BranchProblem(app.SetLive);
+                    if (problem.Length > 0 && preview.BranchProblem.Length == 0)
+                    {
+                        preview.BranchProblem = problem;
+                    }
+                }
+                else
+                {
+                    app.SetLive = app.App?.SetLiveBranch?.Trim() ?? string.Empty;
+                }
 
                 foreach (SteamBuildInfo build in group)
                 {
@@ -396,20 +466,10 @@ namespace BuildUploader
                             string name = SteamPlatforms.Name(depot.Platform);
                             string holds = string.Join(" and ", app.Depots.Select(each => Fallback(each.Platform, "depot " + each.DepotId)).Distinct());
                             string release = $"{first.VersionDisplay} {first.BuildType}".Trim();
-                            var missing = new MissingDepot
-                            {
-                                AppId = app.AppId,
-                                DepotId = id,
-                                Platform = depot.Platform,
-                                PlatformName = name,
-                                Warning = $"This Steam build will only contain {holds}: no {name} build of {release} goes up with it, so depot {id} is not in it. " +
-                                          $"Once it is live on a branch, {name} players on that branch get no files.",
-                                Advice = $"Build {name} first, or download the version of depot {id} that Steam has and send it again with this build " +
-                                         "(\"Get it from Steam…\" on the Upload tab; Api.ListSteamBuilds, then Api.DownloadDepot)."
-                            };
+                            MissingDepot missing = Missing(app, id, depot.Platform, name, holds, release);
                             app.Missing.Add($"{name} · depot {id}");
                             app.MissingDepots.Add(missing);
-                            preview.Notes.Add(missing.Note);
+                            (missing.Kept ? preview.Infos : preview.Notes).Add(missing.Note);
                         }
                     }
                 }
@@ -422,6 +482,58 @@ namespace BuildUploader
         }
 
         /// <summary>
+        /// A depot the upload lacks, and what becomes of it: lost from the Steam build, or kept by Steam from the
+        /// build of the branch the upload is set live on (see <see cref="MissingOutcome"/>).
+        /// </summary>
+        private static MissingDepot Missing(AppUpload app, uint id, DepotPlatform platform, string name, string holds, string release)
+        {
+            const string FromSteam = "(\"Get it from Steam…\" on the Upload tab; Api.ListSteamBuilds, then Api.DownloadDepot)";
+            string branch = SteamBuildConfig.BranchProblem(app.SetLive).Length > 0 ? string.Empty : app.SetLive;
+            var missing = new MissingDepot { AppId = app.AppId, DepotId = id, Platform = platform, PlatformName = name, Branch = branch };
+            if (branch.Length == 0)
+            {
+                missing.Outcome = MissingOutcome.NoBranch;
+                missing.Warning = $"This upload will only contain {holds}: no {name} build of {release} goes up with it, so depot {id} is not in it. It sets nothing live. " +
+                                  $"When you set it live on a branch on the Steamworks Builds page, Steam merges it with the build that branch has: {name} players keep their files if that build holds depot {id}, and get no files if it does not. " +
+                                  "Steamworks shows a Build Change Preview before you confirm, which says when it will merge.";
+                missing.Advice = $"Nothing to do when the branch you will set it live on has a build with {name} in it. A new branch has no build to merge from. " +
+                                 "To have it set live with the upload, name a beta branch (\"Set live on\" on the Upload tab; Api.Upload(branch: \"name\")). " +
+                                 $"To be sure whatever the branch holds, send depot {id} again with this build {FromSteam}, or build {name} first.";
+                return missing;
+            }
+
+            BranchDepot held = SteamDepotVersions.Holds(app.AppId, branch, id, out string why);
+            string asked = SteamDepotVersions.Get(app.AppId).FetchedAtDisplay;
+            asked = asked.Length > 0 ? $" (Steam was asked at {asked})" : string.Empty;
+            switch (held)
+            {
+                case BranchDepot.Held:
+                    missing.Outcome = MissingOutcome.Kept;
+                    missing.Warning = $"No {name} build of {release} goes up, so this upload has no depot {id}. It is set live on \"{branch}\", whose build holds depot {id} now{asked}. " +
+                                      $"Steam then makes a second, merged build from this upload ({holds}) and the {name} depot \"{branch}\" has now. The merged build goes live, so {name} players on \"{branch}\" keep the files they have.";
+                    missing.Advice = "Nothing to do. This is what Steam has been seen to do; Valve's documentation does not describe it. The build ID reported after the upload is the merged build's.";
+                    break;
+                case BranchDepot.NotHeld:
+                    missing.Outcome = MissingOutcome.Lost;
+                    missing.Warning = $"This Steam build will only contain {holds}: no {name} build of {release} goes up with it. It is set live on \"{branch}\", whose build holds no depot {id} either{asked}, " +
+                                      $"so Steam has nothing to keep: {name} players on \"{branch}\" get no files.";
+                    missing.Advice = $"Build {name} first, or send a version of depot {id} that Steam has on another branch again with this build {FromSteam}.";
+                    break;
+                default:
+                    missing.Outcome = MissingOutcome.Unknown;
+                    missing.Warning = $"No {name} build of {release} goes up, so this upload has no depot {id}. It is set live on \"{branch}\". If the build \"{branch}\" has now holds depot {id}, Steam keeps it in a merged build and {name} players lose nothing. " +
+                                      $"If it does not, they get no files. The tool cannot tell which: {why}.";
+                    missing.Advice = $"Look at the build \"{branch}\" has on the Steamworks Builds page: when it lists depot {id}, upload. To be sure without looking, send depot {id} again with this build {FromSteam}." +
+                                     (SteamDepotVersions.Get(app.AppId).State is SteamDepotListing.ListingState.None or SteamDepotListing.ListingState.Failed
+                                         ? " Asking Steam may settle it (\"Ask Steam\" on the Upload tab; Api.ListSteamBuilds(refresh: true))."
+                                         : string.Empty);
+                    break;
+            }
+
+            return missing;
+        }
+
+        /// <summary>
         /// Stages the builds in a temp folder next to the first, writes the app and depot scripts there and opens
         /// SteamCMD in its own window to upload them: one app build per app, holding each of its depots. Returns once
         /// SteamCMD is open; <see cref="SteamUploadWatcher"/> follows the upload, says how it ended and deletes the
@@ -429,16 +541,25 @@ namespace BuildUploader
         /// </summary>
         /// <param name="description">The builds' description on Steamworks; empty uses the folder name.</param>
         /// <param name="askBeforeEndingSteamCmd">Ask before ending a SteamCMD that is already running; false ends it.</param>
-        public static bool TryUpload(SteamBuildInfo build, SteamBuildConfig config, string description, out string message, bool askBeforeEndingSteamCmd = true) =>
-            TryUpload(build == null ? new List<SteamBuildInfo>() : new List<SteamBuildInfo> { build }, config, description, out message, askBeforeEndingSteamCmd);
+        /// <param name="setLive">For this upload only: the branch each app's build is set live on, by App ID; see <see cref="CreatePreview(SteamBuildInfo, SteamBuildConfig, string, IReadOnlyDictionary{uint, string})"/>.</param>
+        public static bool TryUpload(SteamBuildInfo build, SteamBuildConfig config, string description, out string message, bool askBeforeEndingSteamCmd = true,
+            IReadOnlyDictionary<uint, string> setLive = null) =>
+            TryUpload(build == null ? new List<SteamBuildInfo>() : new List<SteamBuildInfo> { build }, config, description, out message, askBeforeEndingSteamCmd, setLive);
 
-        /// <inheritdoc cref="TryUpload(SteamBuildInfo, SteamBuildConfig, string, out string, bool)"/>
-        public static bool TryUpload(IReadOnlyList<SteamBuildInfo> builds, SteamBuildConfig config, string description, out string message, bool askBeforeEndingSteamCmd = true)
+        /// <inheritdoc cref="TryUpload(SteamBuildInfo, SteamBuildConfig, string, out string, bool, IReadOnlyDictionary{uint, string})"/>
+        public static bool TryUpload(IReadOnlyList<SteamBuildInfo> builds, SteamBuildConfig config, string description, out string message, bool askBeforeEndingSteamCmd = true,
+            IReadOnlyDictionary<uint, string> setLive = null)
         {
-            Preview plan = Plan(builds, config, description);
+            Preview plan = Plan(builds, config, description, setLive);
             if (plan.Build == null)
             {
                 message = "No build picked.";
+                return false;
+            }
+
+            if (plan.BranchProblem.Length > 0)
+            {
+                message = plan.BranchProblem;
                 return false;
             }
 
@@ -538,7 +659,9 @@ namespace BuildUploader
                 Debug.Log($"[BuildUploader] Opening SteamCMD on {string.Join(", ", appScripts)}");
                 SteamCmd.OpenInWindow(script, steamCmd.Folder, "SteamCMD upload", "auto");
                 SteamUploadWatcher.Watch(title, plan.Builds.Select(build => build.FullPath).ToList(), plan.Apps.Select(app => app.AppId).ToList(),
-                    steamCmd, staging, done, logOffset, config.PreviewUploads, otherLogOffset);
+                    steamCmd, staging, done, logOffset, config.PreviewUploads, otherLogOffset,
+                    plan.Apps.Select(app => app.SetLive).ToList(),
+                    plan.Apps.Where(app => app.MissingDepots.Count > 0).Select(app => app.AppId).ToList());
             }
             catch (Exception exception)
             {
@@ -553,7 +676,9 @@ namespace BuildUploader
             }
 
             int count = plan.Depots.Count();
-            message = $"{title} staged{(count > 1 ? $" ({count} depots)" : string.Empty)}; SteamCMD is uploading it in its own window{(config.PreviewUploads ? " as a preview" : string.Empty)}. A popup says how it went.";
+            List<string> live = plan.Apps.Select(app => app.SetLive).Where(branch => branch.Length > 0).Distinct().ToList();
+            message = $"{title} staged{(count > 1 ? $" ({count} depots)" : string.Empty)}; SteamCMD is uploading it in its own window{(config.PreviewUploads ? " as a preview" : string.Empty)}" +
+                      $"{(live.Count > 0 && !config.PreviewUploads ? ", to go live on " + string.Join(", ", live) : string.Empty)}. A popup says how it went.";
             return true;
         }
 
@@ -760,7 +885,7 @@ namespace BuildUploader
         /// </summary>
         private static string AppVdf(AppUpload app, bool preview)
         {
-            string setLive = app.App != null ? Escape(app.App.SetLiveBranch?.Trim() ?? string.Empty) : string.Empty;
+            string setLive = Escape(app.SetLive);
             string content = SteamCmd.IsMac ? "../content/" : @"..\content\";
             string output = SteamCmd.IsMac ? "../output/" : @"..\output\";
             var depots = new StringBuilder();

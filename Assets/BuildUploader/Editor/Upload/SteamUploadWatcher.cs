@@ -61,6 +61,12 @@ namespace BuildUploader
             /// <summary>On macOS, the log in SteamCMD's other folder, read as well.</summary>
             public string OtherLogFile;
             public long OtherLogOffset;
+
+            /// <summary>The branch each app's build is set live on, in the order of <see cref="AppIds"/>; empty for none.</summary>
+            public List<string> SetLive = new();
+
+            /// <summary>The apps whose upload lacks a depot: Steam merges such a build with the build of the branch it is set live on.</summary>
+            public List<uint> Lacking = new();
             public string SteamCmdPath;
             public double StartedAt;
             public bool Preview;
@@ -103,7 +109,8 @@ namespace BuildUploader
         /// <param name="title">What the upload is called in messages, such as the first build's folder name.</param>
         /// <param name="buildPaths">The builds that go up; each keeps the upload's logs.</param>
         /// <param name="appIds">The app builds SteamCMD runs, one per app.</param>
-        internal static void Watch(string title, List<string> buildPaths, List<uint> appIds, SteamCmd.Location steamCmd, string stagingFolder, string doneFile, long logOffset, bool preview, long otherLogOffset = 0)
+        internal static void Watch(string title, List<string> buildPaths, List<uint> appIds, SteamCmd.Location steamCmd, string stagingFolder, string doneFile, long logOffset, bool preview, long otherLogOffset = 0,
+            List<string> setLive = null, List<uint> lacking = null)
         {
             var upload = new Upload
             {
@@ -116,6 +123,8 @@ namespace BuildUploader
                 LogOffset = logOffset,
                 OtherLogFile = steamCmd.OtherLogPath,
                 OtherLogOffset = otherLogOffset,
+                SetLive = setLive ?? new List<string>(),
+                Lacking = lacking ?? new List<uint>(),
                 SteamCmdPath = steamCmd.SteamCmdPath,
                 StartedAt = EditorApplication.timeSinceStartup,
                 Preview = preview
@@ -488,19 +497,31 @@ namespace BuildUploader
                 AppIds = upload.AppIds,
                 BuildId = buildIds.TryGetValue(firstApp, out string firstBuild) ? firstBuild : string.Empty,
                 BuildIds = upload.AppIds.Select(app => buildIds.TryGetValue(app, out string id) ? id : string.Empty).ToList(),
-                Preview = upload.Preview
+                Preview = upload.Preview,
+                SetLive = upload.AppIds.Select((_, index) => upload.Preview ? string.Empty : BranchOf(upload, index)).ToList(),
+                MayBeMerged = !upload.Preview && upload.AppIds.Where((app, index) => upload.Lacking != null && upload.Lacking.Contains(app) && BranchOf(upload, index).Length > 0).Any()
             };
 
             string message;
             if (uploaded)
             {
-                string builds = string.Join(", ", upload.AppIds.Select(app => $"app {app} as build {buildIds[app]}"));
+                string builds = string.Join(", ", upload.AppIds.Select((app, index) =>
+                    $"app {app} as build {buildIds[app]}" + (BranchOf(upload, index).Length > 0 ? $", to go live on {BranchOf(upload, index)}" : string.Empty)));
                 message = upload.Preview
                     ? $"{upload.FolderName} checked as a preview for {string.Join(", ", upload.AppIds.Select(app => "app " + app))}; nothing was sent."
                     : $"{upload.FolderName} uploaded to {builds}.";
                 if (!upload.Preview)
                 {
+                    message += MergeNote(upload, buildIds);
                     message += DeleteDownloads(upload.BuildPaths);
+                    for (int i = 0; i < upload.AppIds.Count; i++)
+                    {
+                        // A branch holds another build now: what Steam said before the upload is out of date.
+                        if (BranchOf(upload, i).Length > 0)
+                        {
+                            SteamDepotVersions.Forget(upload.AppIds[i]);
+                        }
+                    }
                 }
 
                 Debug.Log("[BuildUploader] " + message);
@@ -520,7 +541,9 @@ namespace BuildUploader
                         EditorUtility.DisplayDialog("Upload to Steam: preview done", message, "OK");
                     }
                     else if (EditorUtility.DisplayDialog("Upload to Steam: done",
-                                 message + "\n\nIt is on Steam but not live on a branch unless the app sets one. Set it live on the app's Builds page in Steamworks.",
+                                 message + (upload.AppIds.Select((_, index) => BranchOf(upload, index)).All(branch => branch.Length > 0)
+                                     ? string.Empty
+                                     : "\n\nWhere no branch was named, it is on Steam but not live on any branch. Set it live on the app's Builds page in Steamworks."),
                                  BuildsPageButton(upload.AppIds), "OK"))
                     {
                         OpenBuildsPages(upload.AppIds);
@@ -707,6 +730,41 @@ namespace BuildUploader
             return ReadFrom(previous, FileLength(previous) >= offset ? offset : 0) + "\n" + ReadFrom(path, 0);
         }
 
+        /// <summary>The branch the upload's app at <paramref name="index"/> is set live on; empty for none.</summary>
+        private static string BranchOf(Upload upload, int index) =>
+            upload.SetLive != null && index >= 0 && index < upload.SetLive.Count ? upload.SetLive[index] ?? string.Empty : string.Empty;
+
+        /// <summary>
+        /// For an upload that lacked a depot. Set live on a branch: Steam merged it with the build the branch had
+        /// when that build holds depots the upload lacks, and SteamCMD names the merged build. Not set live: Steam
+        /// does the same when a person sets it live on the Steamworks site.
+        /// </summary>
+        private static string MergeNote(Upload upload, Dictionary<uint, string> buildIds)
+        {
+            var note = new StringBuilder();
+            for (int i = 0; i < upload.AppIds.Count; i++)
+            {
+                uint app = upload.AppIds[i];
+                if (upload.Lacking == null || !upload.Lacking.Contains(app) || !buildIds.TryGetValue(app, out string build))
+                {
+                    continue;
+                }
+
+                string branch = BranchOf(upload, i);
+                if (branch.Length == 0)
+                {
+                    note.Append($" This upload did not hold every depot of app {app} and is not live on any branch. When you set it live on the Steamworks Builds page, " +
+                                "Steam merges it with the build that branch has, which keeps the other depots if that build holds them. Its preview shows that before you confirm.");
+                    continue;
+                }
+
+                note.Append($" This upload did not hold every depot of app {app}. Where the build \"{branch}\" had before holds the others, Steam merged the two: " +
+                            $"build {build} is then the merged one, and the upload itself is listed just under it on the Builds page.");
+            }
+
+            return note.ToString();
+        }
+
         /// <summary>
         /// The same, and on macOS from the log in SteamCMD's other folder when its own log has nothing new. That
         /// other log is the Steam app's when the app is installed, so it is never mixed in with SteamCMD's own.
@@ -834,6 +892,15 @@ namespace BuildUploader
         public List<uint> AppIds = new();
         public List<string> BuildIds = new();
         public bool Preview;
+
+        /// <summary>The branch each app's build was to go live on, in the order of <see cref="AppIds"/>; empty for none.</summary>
+        public List<string> SetLive = new();
+
+        /// <summary>
+        /// The upload lacked a depot and was set live on a branch: when that branch's build held the depot, Steam
+        /// made a merged build and <see cref="BuildId"/> names that one, not the upload itself.
+        /// </summary>
+        public bool MayBeMerged;
         public int ExitCode;
         public string Message = string.Empty;
         public string At = string.Empty;

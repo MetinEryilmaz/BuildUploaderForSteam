@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.0
+
+One platform's upload can keep the other platforms without downloading anything: Steam merges a build with the one a branch had when it is set live there.
+
+- **Set live on**, on the Upload tab: the beta branch this upload goes live on. It starts as the app's own *Set live branch* and changes this upload only; the config is not touched. Empty sets nothing live. "default" and "public" are refused, as Steam only lets that branch be set live on the Steamworks site.
+- **The tool now says what becomes of a missing depot.** When an upload is set live on a branch, Steam merges it with the build that branch had: depots the upload lacks are kept from it, in a second build named "Merged build … into build …", and that one goes live. For each missing depot the Upload tab says one of: Steam keeps it from the branch, the branch has none either (its players would get no files), or the tool cannot tell. It never guesses: a password-protected branch is not in what Steam tells SteamCMD, so those are "cannot tell".
+- An upload that sets nothing live is merged the same way when you set it live on the Steamworks Builds page, on any branch including the default one. The Build Change Preview page there says so before you confirm. For such an upload the Upload tab shows a note, not a warning.
+- **Upload** asks "Upload without every platform?" only when the upload itself would set a branch live that lacks the depot, or that the tool cannot see.
+- With no branch set and Steam's answer at hand, a missing depot offers a button for each branch that holds it, such as **Set live on beta: keeps Windows**. **Ask Steam** on the note asks which build each branch holds.
+- The result says which branch the build went live on, and that the reported build ID can be the merged build's: SteamCMD names only that one, and the upload itself is listed just under it on the Builds page.
+- Scripts and agents: `Api.Upload` and `Api.PreviewUpload` take `branch`, for this upload only. Each `missing` entry has `branch`, `outcome` (`Kept`, `Lost`, `Unknown`, `NoBranch`) and `kept`. `requireAllDepots: true` now passes when every missing depot is kept by Steam, and refuses when one is lost, cannot be told, or no branch is named. `Api.UploadStatus()` gains `last.setLive` and `last.mayBeMerged`; `Api.ListSteamBuilds()` gains `branches`, the branches Steam's answer names; `PreviewUpload` gains `setLive`.
+- After an upload that was set live on a branch, the tool forgets what Steam said about the app, so an old answer is never used for the next upload.
+- Corrected: 1.5 said that uploading only one platform always leaves the other platform's players without files once the build is live. That is true only when the build of the branch it goes live on lacks that depot too. The warnings, `AGENTS.md`, `Api.Help()` and the `steam-missing-platform` and `steam-upload` skills now say so.
+- The merge is what Steam has been seen to do on real uploads. Valve's documentation does not describe it.
+
 ## 1.5.1
 
 macOS fixes, found on a real upload from a Mac.

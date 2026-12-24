@@ -73,7 +73,32 @@ namespace BuildUploader
 
         public List<SteamDepotVersion> Versions = new();
 
+        /// <summary>
+        /// The branches Steam's answer names, such as "public" (the default branch). SteamCMD is told only of the
+        /// branches the account may see without a password, so a password-protected branch is not among them.
+        /// </summary>
+        public List<string> Branches = new();
+
         public IEnumerable<SteamDepotVersion> Of(uint depotId) => Versions.Where(version => version.DepotId == depotId);
+
+        /// <summary>When Steam answered, as a time of day for messages; empty when it has not.</summary>
+        public string FetchedAtDisplay =>
+            DateTime.TryParse(FetchedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime at)
+                ? at.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)
+                : string.Empty;
+    }
+
+    /// <summary>Whether the build a branch has now holds a depot, as far as Steam's last answer says.</summary>
+    public enum BranchDepot
+    {
+        /// <summary>Steam's answer does not say: it was not asked, did not answer, or does not name the branch.</summary>
+        Unknown,
+
+        /// <summary>The branch's build holds the depot.</summary>
+        Held,
+
+        /// <summary>Steam's answer names the branch and its build has no such depot.</summary>
+        NotHeld
     }
 
     /// <summary>
@@ -170,6 +195,62 @@ namespace BuildUploader
             }
 
             return listing ?? new SteamDepotListing { AppId = appId };
+        }
+
+        /// <summary>
+        /// Whether the build <paramref name="branch"/> has now holds the depot, from Steam's last answer in this
+        /// editor session. <paramref name="why"/> says why it is unknown, as the end of a sentence.
+        /// </summary>
+        public static BranchDepot Holds(uint appId, string branch, uint depotId, out string why)
+        {
+            why = string.Empty;
+            string name = (branch ?? string.Empty).Trim();
+            SteamDepotListing listing = Get(appId);
+            switch (listing.State)
+            {
+                case SteamDepotListing.ListingState.None:
+                    why = "Steam has not been asked since the editor started or the last upload";
+                    return BranchDepot.Unknown;
+                case SteamDepotListing.ListingState.Fetching:
+                    why = "Steam is being asked right now";
+                    return BranchDepot.Unknown;
+                case SteamDepotListing.ListingState.Failed:
+                    why = "asking Steam failed (" + listing.Message.TrimEnd('.') + ")";
+                    return BranchDepot.Unknown;
+            }
+
+            // Exact names only: Steam may tell "Beta" from "beta", so a name that differs in case is not taken for the same branch.
+            bool Same(string other) => string.Equals(other, name, StringComparison.Ordinal);
+            if (name.Length > 0 && listing.Of(depotId).Any(version => version.Branches.Any(Same)))
+            {
+                return BranchDepot.Held;
+            }
+
+            if (name.Length > 0 && listing.Branches.Any(Same))
+            {
+                return BranchDepot.NotHeld;
+            }
+
+            string near = listing.Branches.FirstOrDefault(other => string.Equals(other, name, StringComparison.OrdinalIgnoreCase));
+            why = near != null
+                ? $"Steam's answer names the branch \"{near}\", not \"{name}\""
+                : $"Steam's answer does not name a branch \"{name}\" (a password-protected branch is not in it)";
+            return BranchDepot.Unknown;
+        }
+
+        /// <summary>
+        /// Drops what Steam said about the app. An upload changes which build its branches hold, so the answer from
+        /// before it no longer says what a branch has.
+        /// </summary>
+        public static void Forget(uint appId)
+        {
+            if (SessionState.GetString(CacheKey + appId, string.Empty).Length == 0 || AskingHistory.Contains(appId))
+            {
+                return;
+            }
+
+            SessionState.EraseString(CacheKey + appId);
+            Changed?.Invoke(appId);
         }
 
         /// <summary>
@@ -301,11 +382,11 @@ namespace BuildUploader
             }
 
             string log = SteamUploadWatcher.ReadNewLog(fetch.LogFile, fetch.LogOffset, fetch.OtherLogFile, fetch.OtherLogOffset);
-            List<SteamDepotVersion> versions = ParseAppInfo(log, fetch.AppId, out bool complete);
+            List<SteamDepotVersion> versions = ParseAppInfo(log, fetch.AppId, out bool complete, out List<string> branches);
             if (complete)
             {
                 SessionState.EraseString(FetchKey);
-                Finish(fetch.AppId, versions);
+                Finish(fetch.AppId, versions, branches);
                 return;
             }
 
@@ -368,7 +449,7 @@ namespace BuildUploader
         private static double Seconds(string since, DateTime now) =>
             DateTime.TryParse(since, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime at) ? (now - at.ToUniversalTime()).TotalSeconds : double.MaxValue;
 
-        private static void Finish(uint appId, List<SteamDepotVersion> versions)
+        private static void Finish(uint appId, List<SteamDepotVersion> versions, List<string> branches)
         {
             var listing = new SteamDepotListing
             {
@@ -377,6 +458,7 @@ namespace BuildUploader
                 FetchedAt = DateTime.Now.ToString("o", CultureInfo.InvariantCulture),
                 Source = "branches",
                 Versions = versions,
+                Branches = branches ?? new List<string>(),
                 Message = versions.Count == 0
                     ? "Steam lists no depot versions on any branch of this app yet."
                     : "The build each branch holds now."
@@ -473,9 +555,14 @@ namespace BuildUploader
         /// branch holds, with the branch's build. <paramref name="complete"/> is false while the app's block is not
         /// all there yet.
         /// </summary>
-        internal static List<SteamDepotVersion> ParseAppInfo(string log, uint appId, out bool complete)
+        internal static List<SteamDepotVersion> ParseAppInfo(string log, uint appId, out bool complete) =>
+            ParseAppInfo(log, appId, out complete, out _);
+
+        /// <summary>The same, and the branches the app's info names: those under "branches", and any a depot lists a version for.</summary>
+        internal static List<SteamDepotVersion> ParseAppInfo(string log, uint appId, out bool complete, out List<string> branchNames)
         {
             complete = false;
+            branchNames = new List<string>();
             var versions = new List<SteamDepotVersion>();
             string text = Timestamp.Replace(log ?? string.Empty, string.Empty);
             // The app's block starts at a line holding only its quoted ID; the last one printed is the freshest.
@@ -497,6 +584,11 @@ namespace BuildUploader
             if (depots == null)
             {
                 return versions;
+            }
+
+            if (branches != null)
+            {
+                branchNames.AddRange(branches.Children.Where(branch => branch.Children.Count > 0).Select(branch => branch.Key));
             }
 
             foreach (SteamVdf.Node depot in depots.Children)
@@ -530,6 +622,11 @@ namespace BuildUploader
                     }
 
                     version.Branches.Add(manifest.Key);
+                    if (!branchNames.Contains(manifest.Key))
+                    {
+                        branchNames.Add(manifest.Key);
+                    }
+
                     version.Bytes = Math.Max(version.Bytes, Number(manifest.Value("size")));
                     version.DownloadBytes = Math.Max(version.DownloadBytes, Number(manifest.Value("download")));
                     if (branch != null)
